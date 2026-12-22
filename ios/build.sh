@@ -1,7 +1,7 @@
 #!/bin/bash
 # Bouwt Nachtwacht.app: ./build.sh iphoneos|iphonesimulator uitvoermap
 set -euo pipefail
-cd "$(dirname "$0")"; SDK=$1; OUT=$2; APP="$OUT/Nachtwacht.app"
+SDK=$1; mkdir -p "$2"; OUT=$(cd "$2" && pwd); cd "$(dirname "$0")"; APP="$OUT/Nachtwacht.app"
 [ "$SDK" = iphoneos ] && T=arm64-apple-ios16.0 PLAT=iPhoneOS || T=arm64-apple-ios16.0-simulator PLAT=iPhoneSimulator
 rm -rf "$APP"; mkdir -p "$APP/web"
 xcrun -sdk "$SDK" swiftc -O -swift-version 5 -target "$T" -module-name Nachtwacht Core.swift BandLink.swift App.swift -o "$APP/Nachtwacht"

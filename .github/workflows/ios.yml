@@ -2,18 +2,13 @@ name: iPhone-app
 on: { push: { branches: [main], paths: [ios/**, js/**, index.html, style.css, .github/workflows/ios.yml] }, workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
-  test:
+  ipa:
     runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: node --test
       - run: cd ios && cp test.swift main.swift && swiftc -swift-version 5 Core.swift main.swift -o /tmp/kern && /tmp/kern
-  ipa:
-    runs-on: macos-15
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
       - run: bash ios/build.sh iphoneos out && mkdir Payload && mv out/Nachtwacht.app Payload/ && zip -qr Nachtwacht.ipa Payload && ls -la Payload/Nachtwacht.app Nachtwacht.ipa
       - uses: actions/upload-artifact@v4
         with: { name: ipa, path: Nachtwacht.ipa }
