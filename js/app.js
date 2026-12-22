@@ -1,5 +1,6 @@
 import { Store } from './store.js';
 import { Band } from './band.js';
+import { NativeBand, isNative } from './native.js';
 import { dial, heart, hypno, spark } from './charts.js';
 import { analyseDay, recovery, dayKey, maxHr, NEED_NIGHTS } from './metrics.js';
 
@@ -72,9 +73,9 @@ const views = {
   },
   band() {
     const s = band.state;
-    return `${s.connected ? `${figure(s.battery != null ? `${Math.round(s.battery)}<i>%</i>` : '–', s.charging ? 'batterij, laadt op' : 'batterij')}<h1>${s.clockProblem ? 'De klok van je band loopt niet goed' : 'Je band is verbonden'}</h1><p class="lead">${s.clockProblem ? 'Leg hem een kwartier op de lader en verbind opnieuw. Zonder goede klok geeft hij geen metingen vrij.' : 'Opgehaalde metingen worden van de band gewist zodra ze hier veilig zijn opgeslagen.'}</p>${syncButton()}<button class="act quiet" type="button" data-do="buzz">Laten trillen</button><button class="act quiet" type="button" data-do="disconnect">Verbreken</button>` : pairing()}
+    return `${s.connected ? `${figure(s.battery != null ? `${Math.round(s.battery)}<i>%</i>` : '–', s.charging ? 'batterij, laadt op' : 'batterij')}<h1>${s.clockProblem ? 'De klok van je band loopt niet goed' : 'Je band is verbonden'}</h1><p class="lead">${s.clockProblem ? 'Leg hem een kwartier op de lader en verbind opnieuw. Zonder goede klok geeft hij geen metingen vrij.' : `Opgehaalde metingen worden van de band gewist zodra ze hier veilig zijn opgeslagen.${band.absorb ? ' Bijwerken gaat ook op de achtergrond door, zolang je de app niet wegveegt.' : ''}`}</p>${syncButton()}<button class="act quiet" type="button" data-do="buzz">Laten trillen</button><button class="act quiet" type="button" data-do="disconnect">Verbreken</button>` : pairing()}
       <section><h2>Over jou</h2><form id="prefs"><label><span>Leeftijd</span><input type="number" name="age" min="12" max="100" inputmode="numeric" value="${settings.age}" required></label><label><span>Maximale hartslag<small>Leeg laten als je die niet weet</small></span><input type="number" name="maxHr" min="120" max="230" inputmode="numeric" value="${settings.maxHr ?? ''}"></label><label><span>Slaapdoel in uren</span><input type="number" name="need" min="5" max="11" step="0.25" inputmode="decimal" value="${settings.need}" required></label><button class="act quiet">Opslaan</button></form></section>
-      <section><h2>Je data</h2><p class="lead">Alles staat alleen op dit toestel, in deze browser. Wis je de browserdata, dan is het weg. Maak dus af en toe een back-up.</p><button class="act quiet" type="button" data-do="backup">Back-up maken</button><label class="act quiet file">Terugzetten<input type="file" id="restore"></label><p class="aside"><button class="plain" type="button" data-do="wipe">Alle data verwijderen</button></p></section>`;
+      <section><h2>Je data</h2><p class="lead">Alles staat alleen op dit toestel, ${band.absorb ? 'in deze app. Verwijder je de app, dan is het weg.' : 'in deze browser. Wis je de browserdata, dan is het weg.'} Maak dus af en toe een back-up.</p><button class="act quiet" type="button" data-do="backup">Back-up maken</button><label class="act quiet file">Terugzetten<input type="file" id="restore"></label><p class="aside"><button class="plain" type="button" data-do="wipe">Alle data verwijderen</button></p></section>`;
   },
 };
 const tab = () => views[location.hash.slice(1)] ? location.hash.slice(1) : 'herstel';
@@ -119,6 +120,7 @@ let retry, tries = 0;
 async function autopilot() {
   clearTimeout(retry);
   if (demo || busy || document.hidden) return;
+  if (band.absorb) await collect().catch(console.warn);
   if (!band.state.connected) {
     if (!band.wanted || !(await band.recall())) return;
     try { await band.connect({ auto: true }); tries = 0; }
@@ -127,6 +129,12 @@ async function autopilot() {
   await updateLive();
   // De eerste keer kies je zelf waar je metingen terechtkomen; daarna gaat het vanzelf.
   if (days.size && Date.now() - (+localStorage.getItem(SYNCED) || 0) > 15 * 60e3) await sync(true);
+}
+// Neemt over wat de iPhone-app op de achtergrond heeft opgehaald.
+async function collect() {
+  let first = Infinity; const seen = e => { for (const s of e.detail.samples) if (s.ts > 16e8 && s.ts < first) first = s.ts; };
+  band.addEventListener('progress', seen);
+  try { await band.absorb(); } finally { band.removeEventListener('progress', seen); if (first < Infinity) { await analyse(first); if (!typing()) render(); } }
 }
 async function sync(quiet = false) {
   if (busy) return; busy = quiet ? 'Bijwerken' : 'Verbinden'; if (quiet) $('#status').textContent = busy; else render();
@@ -147,6 +155,7 @@ const actions = {
   async copy() { await navigator.clipboard.writeText(location.origin + location.pathname); toast('Adres gekopieerd.'); }, buzz: () => band.buzz(), disconnect: () => band.disconnect(),
   async backup() {
     const blob = await store.exportBlob(), file = new File([blob], `nachtwacht-${dayKey(new Date())}.txt`, { type: 'text/plain' });
+    if (band.share) return band.share(blob, file.name);
     if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') throw e; });
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
@@ -177,7 +186,7 @@ document.addEventListener('visibilitychange', () => {
 async function start() {
   store = await Store.open(PREF); let bt = navigator.bluetooth;
   if (demo) { $('#demo').hidden = false; const { SimBluetooth, person } = await import('./sim.js'); const now = Math.floor(Date.now() / 1000), first = await store.firstTs(0); bt = new SimBluetooth(first ? [] : [...person(now - 7 * 86400, now)], { batch: 7200 }); }
-  band = new Band(store, bt);
+  band = isNative && !demo ? new NativeBand(store) : new Band(store, bt);
   band.addEventListener('state', () => { if (!band.state.connected) liveOn = false; if (!busy && !typing()) render(); if (!band.state.connected && band.wanted) { clearTimeout(retry); retry = setTimeout(autopilot, 1500); } });
   band.addEventListener('live', e => { const l = e.detail; live.hr = l.hr; live.worn = l.worn; live.rr = [...live.rr, ...l.rr].slice(-60); paintLive(); });
   for (const d of await store.days()) days.set(d.day, d);
@@ -185,6 +194,7 @@ async function start() {
   render(); navigator.storage?.persist?.();
   if (!demo && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (demo) return sync();
-  band.wanted = true; setInterval(autopilot, 60e3); await autopilot();
+  if (band.start) await band.start(); else band.wanted = true;
+  setInterval(autopilot, 60e3); await autopilot();
 }
 start().catch(report);

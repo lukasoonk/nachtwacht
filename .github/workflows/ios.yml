@@ -1,0 +1,38 @@
+name: iPhone-app
+on: { push: { branches: [main], paths: [ios/**, js/**, index.html, style.css, .github/workflows/ios.yml] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test
+      - run: cd ios && cp test.swift main.swift && swiftc -swift-version 5 Core.swift main.swift -o /tmp/kern && /tmp/kern
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/build.sh iphoneos out && mkdir Payload && mv out/Nachtwacht.app Payload/ && zip -qr Nachtwacht.ipa Payload && ls -la Payload/Nachtwacht.app Nachtwacht.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: Nachtwacht.ipa }
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/build.sh iphonesimulator out && codesign -s - out/Nachtwacht.app
+      - name: Starten, metingen klaarzetten en fotograferen
+        run: |
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([x['udid'] for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot $D; xcrun simctl bootstatus $D -b >/dev/null; A=nl.nachtwacht.app; mkdir shots
+          xcrun simctl install $D out/Nachtwacht.app; xcrun simctl launch $D $A; sleep 15; xcrun simctl io $D screenshot shots/1-start.png
+          xcrun simctl terminate $D $A
+          P="$(xcrun simctl get_app_container $D $A data)/Library/Application Support/pending"; ls -la "$P"; node ios/make-pending.mjs "$P"; echo "klaar: $(ls "$P" | wc -l)"
+          xcrun simctl launch $D $A; sleep 45; xcrun simctl io $D screenshot shots/2-metingen.png; echo "over: $(ls "$P" | wc -l)"
+          xcrun simctl terminate $D $A; xcrun simctl launch $D $A; sleep 10; xcrun simctl io $D screenshot shots/3-herstart.png
+          xcrun simctl spawn $D launchctl list | grep nachtwacht
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }

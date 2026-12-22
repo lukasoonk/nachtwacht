@@ -1,0 +1,5 @@
+out/
+Payload/
+*.ipa
+ios/main.swift
+shots/
