@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1513">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Nachtwacht</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="name">Nachtwacht</p>
+  <button id="status" class="status" type="button"></button>
+</header>
+<p id="demo" class="demo" hidden>Dit is voorbeelddata. <a href="./">Naar je eigen data</a></p>
+<main id="view" tabindex="-1"></main>
+<p id="toast" role="status"></p>
+<nav aria-label="Hoofdmenu">
+  <a href="#herstel">Herstel</a><a href="#live">Live</a><a href="#slaap">Slaap</a><a href="#belasting">Belasting</a><a href="#band">Band</a>
+</nav>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
