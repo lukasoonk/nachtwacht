@@ -113,22 +113,37 @@ async function analyse(fromTs) {
   }
 }
 async function connect() { if (!band.bt) throw new Error('Deze browser heeft geen Bluetooth. Open Nachtwacht op je iPhone in Bluefy, of in Chrome op je computer.'); if (!band.state.connected) { await band.connect(); refused = false; } }
-async function sync() {
-  if (busy) return; busy = 'Verbinden'; render();
-  let first = Infinity, error;
+const SYNCED = `${PREF}-laatst`, typing = () => document.activeElement?.closest('#prefs');
+let retry, tries = 0;
+// Houdt de verbinding en metingen bij zolang de app open is, zonder dat je iets hoeft te doen.
+async function autopilot() {
+  clearTimeout(retry);
+  if (demo || busy || document.hidden) return;
+  if (!band.state.connected) {
+    if (!band.wanted || !(await band.recall())) return;
+    try { await band.connect({ auto: true }); tries = 0; }
+    catch (e) { console.warn(e); if (band.wanted) retry = setTimeout(autopilot, Math.min(60, 3 * 2 ** tries++) * 1000); return; }
+  }
+  await updateLive();
+  // De eerste keer kies je zelf waar je metingen terechtkomen; daarna gaat het vanzelf.
+  if (days.size && Date.now() - (+localStorage.getItem(SYNCED) || 0) > 15 * 60e3) await sync(true);
+}
+async function sync(quiet = false) {
+  if (busy) return; busy = quiet ? 'Bijwerken' : 'Verbinden'; if (quiet) $('#status').textContent = busy; else render();
+  let first = Infinity, error, awake; try { awake = await navigator.wakeLock?.request('screen'); } catch { /* extra */ }
   const seen = e => { for (const s of e.detail.samples) if (s.ts > 16e8 && s.ts < first) first = s.ts; busy = e.detail.upTo ? `Opgehaald tot ${new Date(e.detail.upTo * 1000).toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ophalen'; $('#status').textContent = busy; };
   band.addEventListener('progress', seen);
-  try { await connect(); await updateLive(); busy = 'Ophalen'; render(); const n = await band.pullHistory(); toast(n ? `${dur(n / 60)} aan metingen opgehaald.` : 'Je bent helemaal bij.'); }
+  try { await connect(); await updateLive(); if (!quiet) { busy = 'Ophalen'; render(); } const n = await band.pullHistory(); localStorage.setItem(SYNCED, Date.now()); if (!quiet) toast(n ? `${dur(n / 60)} aan metingen opgehaald.` : 'Je bent helemaal bij.'); }
   catch (e) { error = e; }
   band.removeEventListener('progress', seen);
-  try { if (first < Infinity) { busy = 'Berekenen'; render(); await analyse(first); } } catch (e) { error ??= e; }
-  busy = ''; render(); updateLive(); if (error) report(error);
+  try { if (first < Infinity) { busy = 'Berekenen'; if (!quiet) render(); await analyse(first); } } catch (e) { error ??= e; }
+  awake?.release().catch(() => {}); busy = ''; if (!typing()) render(); updateLive(); if (error) { if (quiet) console.warn(error); else report(error); }
 }
 function report(e) {
   if (e.code === 'pairing') { console.warn(e.cause); refused = true; if (days.size && tab() !== 'live') location.hash = 'band'; render(); return toast('Koppelen lukte niet. Zet de band eerst in koppelmodus.'); }
   if (e.name === 'NotFoundError') return toast('Geen band gekozen. Zie je hem niet, zet hem dan eerst in koppelmodus.'); console.error(e); toast(e.name === 'NetworkError' ? 'Verbinden lukte niet. Sluit de WHOOP-app en houd de band dichtbij.' : e.message); }
 const actions = {
-  sync, async connect() { if (busy) return; busy = 'Koppelen, dit kan een minuut duren'; render(); try { await connect(); } finally { busy = ''; render(); } await updateLive(); },
+  sync: () => sync(), async connect() { if (busy) return; busy = 'Koppelen, dit kan een minuut duren'; render(); try { await connect(); } finally { busy = ''; render(); } await autopilot(); },
   async copy() { await navigator.clipboard.writeText(location.origin + location.pathname); toast('Adres gekopieerd.'); }, buzz: () => band.buzz(), disconnect: () => band.disconnect(),
   async backup() {
     const blob = await store.exportBlob(), file = new File([blob], `nachtwacht-${dayKey(new Date())}.txt`, { type: 'text/plain' });
@@ -154,20 +169,22 @@ document.addEventListener('change', async e => {
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); view.focus({ preventScroll: true }); updateLive(); });
 let today = midnight();
 document.addEventListener('visibilitychange', () => {
+  if (!band) return; // Nog aan het opstarten.
   if (!document.hidden && +today !== +midnight()) { if (+date === +today) date = midnight(); today = midnight(); render(); } // De app bleef vannacht open staan.
-  updateLive();
+  updateLive(); autopilot();
 });
 
 async function start() {
   store = await Store.open(PREF); let bt = navigator.bluetooth;
   if (demo) { $('#demo').hidden = false; const { SimBluetooth, person } = await import('./sim.js'); const now = Math.floor(Date.now() / 1000), first = await store.firstTs(0); bt = new SimBluetooth(first ? [] : [...person(now - 7 * 86400, now)], { batch: 7200 }); }
   band = new Band(store, bt);
-  band.addEventListener('state', () => { if (!band.state.connected) liveOn = false; if (!busy && !(document.activeElement?.closest('#prefs'))) render(); });
+  band.addEventListener('state', () => { if (!band.state.connected) liveOn = false; if (!busy && !typing()) render(); if (!band.state.connected && band.wanted) { clearTimeout(retry); retry = setTimeout(autopilot, 1500); } });
   band.addEventListener('live', e => { const l = e.detail; live.hr = l.hr; live.worn = l.worn; live.rr = [...live.rr, ...l.rr].slice(-60); paintLive(); });
   for (const d of await store.days()) days.set(d.day, d);
   if ([...days.values()].some(d => !d.trace)) { days.clear(); await analyse(0); }
   render(); navigator.storage?.persist?.();
   if (!demo && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (demo) await sync();
+  if (demo) return sync();
+  band.wanted = true; setInterval(autopilot, 60e3); await autopilot();
 }
 start().catch(report);

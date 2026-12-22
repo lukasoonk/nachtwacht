@@ -14,10 +14,13 @@ export function packSamples(list) {
 
 export class Store {
   static async open(name = 'nachtwacht') {
-    const r = indexedDB.open(name, 1);
+    const r = indexedDB.open(name, 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('batches', { keyPath: 'id' }).createIndex('to', 'to');
+      const d = r.result, old = d.objectStoreNames.contains('batches');
+      const b = old ? r.transaction.objectStore('batches') : d.createObjectStore('batches', { keyPath: 'id' });
+      if (!old) b.createIndex('to', 'to');
+      b.createIndex('from', 'from'); // Versie 2: dagen los opzoeken zonder alles te lezen.
+      if (old) return;
       d.createObjectStore('raw', { keyPath: 'id' });
       d.createObjectStore('days', { keyPath: 'day' });
     };
@@ -33,9 +36,11 @@ export class Store {
   }
   // Metingen in [from, to), gesorteerd en zonder dubbele seconden.
   async samples(from, to) {
-    const rows = await req(this.tx('batches', 'readonly').objectStore('batches').index('to').getAll(IDBKeyRange.lowerBound(from)));
+    const box = this.tx('batches', 'readonly').objectStore('batches');
+    const [ends, starts] = await Promise.all([req(box.index('to').getAllKeys(IDBKeyRange.lowerBound(from))), req(box.index('from').getAllKeys(IDBKeyRange.upperBound(to, true)))]);
+    const begun = new Set(starts), rows = await Promise.all(ends.filter(k => begun.has(k)).map(k => req(box.get(k))));
     const idx = [];
-    rows.forEach((r, k) => { if (r.from < to) for (let i = 0; i < r.n; i++) if (r.ts[i] >= from && r.ts[i] < to) idx.push([r.ts[i], k, i]); });
+    rows.forEach((r, k) => { for (let i = 0; i < r.n; i++) if (r.ts[i] >= from && r.ts[i] < to) idx.push([r.ts[i], k, i]); });
     idx.sort((a, b) => a[0] - b[0]);
     const out = []; let last = -1;
     for (const [ts, k, i] of idx) {

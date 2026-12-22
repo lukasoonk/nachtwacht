@@ -11,11 +11,35 @@ export class Band extends EventTarget {
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   set(p) { Object.assign(this.state, p); this.emit('state', this.state); }
 
-  async connect() {
-    this.device ??= await this.bt.requestDevice({ filters: [{ services: [UUID.service] }, { namePrefix: 'WHOOP' }], optionalServices: [UUID.service] });
-    if (!this.bound) { this.bound = true; const d = this.device; d.addEventListener('gattserverdisconnected', () => { if (this.device === d) this.dropped(); }); }
+  // Zoekt een band die deze browser al kent, zodat kiezen niet opnieuw hoeft. Niet elke browser kan dit.
+  async recall() {
+    if (!this.device && this.bt?.getDevices) { try { this.device = (await this.bt.getDevices()).find(d => /whoop/i.test(d.name || '')) || null; } catch { /* niet ondersteund */ } }
+    return !!this.device;
+  }
+  // Na herladen moet Chrome de band eerst horen voordat verbinden lukt.
+  async listen(d) {
+    if (!d.watchAdvertisements) return;
+    const stop = new AbortController();
     try {
-      const svc = await (await this.device.gatt.connect()).getPrimaryService(UUID.service);
+      await new Promise((ok, no) => {
+        const t = setTimeout(() => no(new Error('De band is niet in de buurt.')), 12000);
+        d.addEventListener('advertisementreceived', () => { clearTimeout(t); ok(); }, { once: true });
+        d.watchAdvertisements({ signal: stop.signal }).catch(e => { clearTimeout(t); no(e); });
+      });
+    } finally { stop.abort(); }
+  }
+  connect(opts) { return this.connecting ??= this.open(opts).finally(() => { this.connecting = null; }); }
+  async open({ auto = false } = {}) {
+    if (this.state.connected) return;
+    if (auto && !this.device) throw new Error('Geen bekende band.');
+    this.device ??= await this.bt.requestDevice({ filters: [{ services: [UUID.service] }, { namePrefix: 'WHOOP' }], optionalServices: [UUID.service] });
+    const d = this.device; let timer;
+    if (this.bound !== d) { this.bound = d; d.addEventListener('gattserverdisconnected', () => { if (this.device === d) this.dropped(); }); }
+    try {
+      if (auto && !this.heard) await this.listen(d);
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('De band is niet bereikbaar. Houd hem dichtbij.')), 25000); });
+      const svc = await (await Promise.race([d.gatt.connect(), late])).getPrimaryService(UUID.service);
+      clearTimeout(timer);
       this.tx = await svc.getCharacteristic(UUID.cmdTo);
       this.parsers = [];
       for (const u of [UUID.cmdFrom, UUID.events, UUID.data]) {
@@ -33,10 +57,12 @@ export class Band extends EventTarget {
       await this.ask(CMD.HELLO);
       await this.checkClock();
       const b = await this.ask(CMD.BATTERY, []);
+      this.wanted = this.heard = true;
       this.set({ connected: true, name: this.device.name || 'WHOOP', ...(b?.battery != null && { battery: b.battery }) });
     } catch (e) {
-      const d = this.device; this.device = null; this.bound = false; // Volgende keer opnieuw kiezen.
-      if (d.gatt.connected) d.gatt.disconnect();
+      clearTimeout(timer);
+      if (!auto || e.code === 'pairing') { this.device = null; this.wanted = false; } // Volgende keer opnieuw kiezen.
+      d.gatt.disconnect(); // Breekt ook een poging af die nog loopt.
       throw e;
     }
   }
@@ -68,7 +94,7 @@ export class Band extends EventTarget {
     this.sync?.fail(new Error('De verbinding viel weg. Wat al binnen was, is bewaard.'));
     this.set({ connected: false });
   }
-  disconnect() { if (this.device?.gatt.connected) this.device.gatt.disconnect(); else this.set({ connected: false }); }
+  disconnect() { this.wanted = false; if (this.device?.gatt.connected) this.device.gatt.disconnect(); else this.set({ connected: false }); }
 
   write(frame) {
     const run = () => this.tx.writeValueWithResponse ? this.tx.writeValueWithResponse(frame) : this.tx.writeValue(frame);

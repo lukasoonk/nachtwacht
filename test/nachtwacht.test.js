@@ -37,6 +37,14 @@ test('koppeling: probeert opnieuw en meldt duidelijk als de band blijft weigeren
   const ok = new Band(new Mem(), new SimBluetooth(some, { refuse: 2 })); await ok.connect(); assert.equal(ok.state.connected, true);
   const no = new Band(new Mem(), new SimBluetooth(some, { refuse: 9 })); await assert.rejects(no.connect(), e => e.code === 'pairing'); assert.equal(no.device, null);
 });
+test('herverbindt met een bekende band zonder keuzevenster', async () => {
+  const sim = new SimBluetooth(some); let asked = 0;
+  const bt = { getDevices: async () => [Object.assign(sim.device, { name: 'WHOOP test' })], requestDevice: async () => { asked++; return sim.device; } };
+  const band = new Band(new Mem(), bt); assert.equal(await band.recall(), true); await band.connect({ auto: true });
+  sim.device.gatt.disconnect(); assert.equal(band.state.connected, false); assert.equal(band.wanted, true);
+  await Promise.all([band.connect({ auto: true }), band.connect({ auto: true })]); assert.equal(band.state.connected, true); assert.equal(asked, 0);
+  band.disconnect(); assert.equal(band.wanted, false);
+});
 test('bevestigt nooit als opslaan mislukt', async () => {
   const mem = new Mem(), sim = new SimBluetooth(some), band = new Band(mem, sim); mem.fail = true;
   await band.connect(); await assert.rejects(band.pullHistory(), /vol/); assert.deepEqual(sim.acked, []);
