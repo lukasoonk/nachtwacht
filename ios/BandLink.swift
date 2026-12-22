@@ -15,6 +15,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var queue: [([UInt8], ((Error?) -> Void)?)] = [], writing = false, seq: UInt8 = 0, epoch = 0
     private var connectWaiters: [Done] = [], syncWaiters: [(Result<Int, SyncError>) -> Void] = []
     private var found: [UUID: (CBPeripheral, Int)] = [:], scanning = false, ready = false, clockTries = 0, liveOn = false, lastTry = Date.distantPast
+    private var wake = LightSleep(), waking = false
     private(set) var state: [String: Any] = ["connected": false]
 
     private var savedId: UUID? { get { prefs.string(forKey: "band").flatMap(UUID.init) } set { prefs.set(newValue?.uuidString, forKey: "band") } }
@@ -31,7 +32,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         syncer.onBatch = { [weak self] n in self?.emit("batch", ["saved": n]) }
         syncer.onEnd = { [weak self] r in
             guard let s = self else { return }
-            if case .success = r { s.lastSync = Date() }
+            if case .success(let n) = r { s.lastSync = Date(); s.note(n) }
             let w = s.syncWaiters; s.syncWaiters = []; w.forEach { $0(r) }
             if s.liveOn { s.send(Cmd.liveHr, [1]) }
         }
@@ -40,7 +41,44 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func resume() { if savedId != nil { startCentral() } }
     private func startCentral() { if central == nil { central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: "nachtwacht.band"]) } }
     private func set(_ p: [String: Any]) { state.merge(p) { $1 }; emit("state", status) }
-    var status: [String: Any] { state.merging(["wanted": savedId != nil]) { $1 } }
+    var status: [String: Any] {
+        var s = state; s["wanted"] = savedId != nil; s["log"] = prefs.array(forKey: "log") ?? []
+        if let e = Planner.expires { s["expires"] = e.timeIntervalSince1970 }
+        let at = prefs.double(forKey: "armed"); if at > 0 { s["alarmAt"] = at; s["alarmOk"] = prefs.bool(forKey: "armedOk") }
+        return s
+    }
+    // Logboek, zodat je kunt zien dat bijwerken op de achtergrond echt gebeurt.
+    private func note(_ n: Int) {
+        let row: [String: Any] = ["t": Int(Date().timeIntervalSince1970), "n": n, "bg": UIApplication.shared.applicationState != .active]
+        prefs.set(Array(([row] + (prefs.array(forKey: "log") as? [[String: Any]] ?? [])).prefix(12)), forKey: "log"); set([:])
+    }
+
+    // MARK: Wekker
+    // De band bewaart één wektijd en trilt dan zelf. Hier wordt steeds de eerstvolgende klaargezet.
+    func arm(force: Bool = false) {
+        guard ready else { return }
+        let at = Planner.alarm.next(after: Date())?.timeIntervalSince1970 ?? 0, was = prefs.double(forKey: "armed")
+        if at == was, !force, at == 0 || prefs.bool(forKey: "armedOk") { return }
+        if at > 0 { prefs.set(at, forKey: "armed"); prefs.set(false, forKey: "armedOk"); send(Cmd.setAlarm, alarmPayload(UInt32(at))) }
+        else if was > 0 { send(Cmd.disableAlarm, [1]) { [prefs] e in if e == nil { prefs.set(0, forKey: "armed") } } }
+        set([:])
+    }
+    // Loopt mee met elk bericht van de band, dus ook als de telefoon vergrendeld is.
+    private func watchWindow() {
+        let a = Planner.alarm, now = Date()
+        guard ready, a.window > 0, let at = a.next(after: now), at.timeIntervalSince(now) <= Double(a.window * 60), prefs.double(forKey: "woken") != at.timeIntervalSince1970 else {
+            if waking { waking = false; if !liveOn && !syncer.active { send(Cmd.liveHr, [0]) } }
+            return
+        }
+        if !waking, !syncer.active { waking = true; wake = LightSleep(); send(Cmd.liveHr, [1]) }
+    }
+    private func wakeNow() {
+        guard let at = Planner.alarm.next(after: Date()) else { return }
+        prefs.set(at.timeIntervalSince1970, forKey: "woken")
+        for i in 0..<4 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 2) { [weak self] in self?.buzz() } }
+        Planner.awake() // De wektijd op de band blijft staan als vangnet, voor als je hier doorheen slaapt.
+        watchWindow()
+    }
 
     // MARK: Opdrachten vanuit de interface
     func connect(_ done: @escaping Done) {
@@ -65,7 +103,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     // De band meldt zich ongeveer elke minuut; dat is het moment om op de achtergrond bij te werken.
     private func syncIfDue() {
-        guard ready, autoSync, !syncer.active, Date().timeIntervalSince(lastSync) > 900, Date().timeIntervalSince(lastTry) > 300 else { return }
+        guard ready, autoSync, !syncer.active, !waking, Date().timeIntervalSince(lastSync) > 900, Date().timeIntervalSince(lastTry) > 300 else { return }
         lastTry = Date(); syncer.start()
     }
 
@@ -150,7 +188,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard !ready, tx != nil, let b = band else { return }
         ready = true; set(["connected": true, "name": b.name ?? "WHOOP"]); settle(nil)
         if liveOn { send(Cmd.liveHr, [1]) }
-        syncIfDue()
+        arm(); watchWindow(); syncIfDue()
     }
 
     // MARK: Berichten
@@ -172,14 +210,16 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private func receive(_ b: [UInt8]) {
         syncer.receive(b)
         switch b.first {
-        case Pkt.live: emit("live", b.map(Int.init))
+        case Pkt.live:
+            emit("live", b.map(Int.init))
+            if waking { if b.count > 8, wake.feed(Int(b[8]), at: Date().timeIntervalSince1970) { wakeNow() } else { watchWindow() } }
         case Pkt.resp where b.count >= 5: response(b)
-        case Pkt.event where b.count >= 4: event(b); syncIfDue()
+        case Pkt.event where b.count >= 4: event(b); arm(); watchWindow(); syncIfDue()
         default: break
         }
     }
     private func response(_ b: [UInt8]) {
-        if b[2] == Cmd.battery, b.count >= 7 { let p = Double(Int(b[5]) | Int(b[6]) << 8) / 10; if p <= 100 { set(["battery": p]) } }
+        if b[2] == Cmd.battery, b.count >= 7 { let p = Double(Int(b[5]) | Int(b[6]) << 8) / 10; if p <= 100 { set(["battery": p]); Planner.battery(p, charging: state["charging"] as? Bool ?? false) } }
         if b[2] == Cmd.getClock, b.count >= 9 {
             let now = Date().timeIntervalSince1970, off = abs(Double(u32(b, 5)) - now)
             if off < 30 || clockTries > 0 { set(["clockProblem": off >= 30]); becomeReady(); return }
@@ -189,11 +229,12 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     private func event(_ b: [UInt8]) {
         switch Int(b[2]) | Int(b[3]) << 8 {
-        case 3 where b.count >= 24: let p = Double(u32(b, 13)) / 10; if p <= 100 { set(["battery": p, "charging": b[21] != 0]) }
+        case 3 where b.count >= 24: let p = Double(u32(b, 13)) / 10; if p <= 100 { set(["battery": p, "charging": b[21] != 0]); Planner.battery(p, charging: b[21] != 0) }
         case 7: set(["charging": true])
         case 8: set(["charging": false])
         case 9: set(["worn": true])
         case 10: set(["worn": false])
+        case 56: if prefs.double(forKey: "armed") > 0 { prefs.set(true, forKey: "armedOk"); set([:]) }
         default: break
         }
     }

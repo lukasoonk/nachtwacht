@@ -83,16 +83,59 @@ function stage(night, still) {
   });
 }
 
+// Ademhaling: je hartslag golft mee met elke ademteug. We zoeken per vijf minuten slaap de sterkste golf tussen 9 en 24 per minuut.
+export function breathing(samples) {
+  const found = []; let beats = [], t = null, from = null, tried = 0;
+  const measure = () => {
+    if (beats.length > 150) {
+      tried++;
+      const x = [], a = beats[0][0], b = beats.at(-1)[0]; let k = 0;
+      for (let s = a; s < b; s += 0.5) { while (beats[k + 1][0] < s) k++; const [p, q] = [beats[k], beats[k + 1]]; x.push(p[1] + (q[1] - p[1]) * (s - p[0]) / (q[0] - p[0] || 1)); }
+      const flat = x.map((v, i) => { const w = x.slice(Math.max(0, i - 8), i + 9); return v - mean(w); }), pw = [];
+      for (let f = 9; f <= 24; f += 0.25) { let re = 0, im = 0; const w = 2 * Math.PI * f / 60 * 0.5; flat.forEach((v, i) => { re += v * Math.cos(w * i); im += v * Math.sin(w * i); }); pw.push([f, re * re + im * im]); }
+      const top = pw.reduce((p, q) => q[1] > p[1] ? q : p); if (top[1] > 7 * mean(pw.map(p => p[1])) && top[0] > 9 && top[0] < 24) found.push(top[0]);
+    }
+    beats = []; t = from = null;
+  };
+  for (const s of samples) {
+    if (from != null && s.ts - from >= 300) measure();
+    for (const rr of s.rr) {
+      if (!s.hr || Math.abs(rr - 60000 / s.hr) > 0.3 * 60000 / s.hr) continue;
+      t = t == null || Math.abs(t + rr / 1000 - s.ts) > 3 ? s.ts : t + rr / 1000; from ??= s.ts;
+      if (!beats.length || t > beats.at(-1)[0]) beats.push([t, rr]);
+    }
+  }
+  measure();
+  // Alleen een uitkomst als de meeste stukken van de nacht hetzelfde zeggen; ruis doet dat niet.
+  const mid = median(found); return found.length >= Math.max(6, 0.45 * tried) && found.filter(f => Math.abs(f - mid) <= 1.5).length >= 0.6 * found.length ? +mid.toFixed(1) : null;
+}
+
+// Spanning 0–3 per tien minuten: hogere hartslag en lagere HRV dan in rust. Bij beweging of training zegt het niets.
+export function tension(mins, rest, max, hrv) {
+  const m = mins.filter(x => x.worn && x.mv < 0.3 && (x.hr - rest) / (max - rest) < 0.5); if (m.length < 5) return null;
+  const up = clamp((mean(m.map(x => x.hr)) - rest) / (0.35 * (max - rest)), 0, 1), v = hrv ? rmssd(m) : null;
+  return +(3 * (v == null ? up : 0.65 * up + 0.35 * clamp(1 - v / hrv, 0, 1))).toFixed(1);
+}
+
+// Actieve calorieën volgens Keytel, min wat je in rust al verbruikt. Zonder gewicht geen getal.
+export function burn(hr, rest, max, { sex, weight, height, age }) {
+  if (!weight || (hr - rest) / (max - rest) < 0.3) return 0;
+  const man = (-55.0969 + 0.6309 * hr + 0.1988 * weight + 0.2017 * age) / 4.184, woman = (-20.4022 + 0.4472 * hr - 0.1263 * weight + 0.074 * age) / 4.184;
+  const idle = (10 * weight + 6.25 * (height || 172) - 5 * age + (sex === 'm' ? 5 : sex === 'v' ? -161 : -78)) / 1440;
+  return Math.max(0, (sex === 'm' ? man : sex === 'v' ? woman : (man + woman) / 2) - idle);
+}
+export const trimpOf = (hr, rest, max) => { const r = clamp((hr - rest) / (max - rest), 0, 1); return r >= 0.3 ? r * 0.64 * Math.exp(1.92 * r) : 0; };
+export const toScore = trimp => +(21 * (1 - Math.exp(-trimp / 120))).toFixed(1);
+export const zoneOf = (hr, max) => hr / max < 0.5 ? -1 : Math.min(4, Math.floor((hr / max - 0.5) * 10 + 1e-9));
+
 // Belasting 0–21: TRIMP volgens Banister, afgevlakt zodat elk punt erbij meer inspanning kost.
 export function strain(mins, rest, max) {
   let trimp = 0; const zones = [0, 0, 0, 0, 0];
   for (const m of mins) {
     if (!m.worn) continue;
-    const r = clamp((m.hr - rest) / (max - rest), 0, 1), pct = m.hr / max;
-    if (r >= 0.3) trimp += r * 0.64 * Math.exp(1.92 * r);
-    if (pct >= 0.5) zones[Math.min(4, Math.floor((pct - 0.5) * 10 + 1e-9))]++;
+    const z = zoneOf(m.hr, max); trimp += trimpOf(m.hr, rest, max); if (z >= 0) zones[z]++;
   }
-  return { score: +(21 * (1 - Math.exp(-trimp / 120))).toFixed(1), zones };
+  return { score: toScore(trimp), zones };
 }
 export function findWorkouts(mins, rest, max) {
   const out = []; let cur = null;
@@ -101,7 +144,12 @@ export function findWorkouts(mins, rest, max) {
     if (m.worn && (m.hr - rest) / (max - rest) >= 0.5) { if (cur && m.t - cur.last > 240) close(); cur ??= { first: m.t, i }; cur.last = m.t; cur.j = i; }
   });
   close();
-  return out.map(w => { const part = mins.slice(w.i, w.j + 1), hr = part.filter(m => m.hr).map(m => m.hr); return { start: w.first, end: w.last + 60, avg: Math.round(mean(hr)), peak: Math.round(Math.max(...hr)), strain: strain(part, rest, max).score }; });
+  return out.map(w => describe(mins, w.first, w.last + 60, rest, max));
+}
+function describe(mins, start, end, rest, max, who = {}) {
+  const part = mins.filter(m => m.t >= start - 59 && m.t < end && m.worn), hr = part.map(m => m.hr); if (!hr.length) return { start, end };
+  const s = strain(part, rest, max), last = part.at(-1), after = mins.find(m => m.t === last.t + 60 && m.worn);
+  return { start, end, avg: Math.round(mean(hr)), peak: Math.round(Math.max(...hr)), strain: s.score, zones: s.zones, hr: hr.map(Math.round), kcal: Math.round(hr.reduce((a, h) => a + burn(h, rest, max, who), 0)), drop: after ? Math.max(0, Math.round(last.hr - after.hr)) : null };
 }
 
 export const NEED_NIGHTS = 4;
@@ -120,9 +168,16 @@ export function recovery(sleep, history, needMin = 480) {
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const at = (d, days, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, h).getTime() / 1000;
 // Een dag: de nacht van gistermiddag tot vanmiddag, plus de belasting van middernacht tot middernacht.
-export async function analyseDay(store, date, settings) {
-  const mins = toMinutes(await store.samples(at(date, -1, 12), at(date, 1, 0)));
+export const VERSION = 3;
+export async function analyseDay(store, date, settings, sessions = []) {
+  const samples = await store.samples(at(date, -1, 12), at(date, 1, 0)), mins = toMinutes(samples);
   const sleep = findSleep(mins.filter(m => m.t < at(date, 0, 12))), day = mins.filter(m => m.t >= at(date, 0, 0)), max = maxHr(settings), rest = sleep?.rhr ?? 60;
   const trace = Array.from({ length: 144 }, (_, i) => { const a = at(date, 0, 0) + i * 600, h = day.filter(m => m.t >= a && m.t < a + 600 && m.worn).map(m => m.hr); return h.length ? Math.round(mean(h)) : null; });
-  return { day: dayKey(date), sleep, ...strain(day, rest, max), workouts: findWorkouts(day, rest, max), trace, worn: day.filter(m => m.worn).length };
+  if (sleep) sleep.resp = breathing(samples.filter(s => s.ts >= sleep.start && s.ts < sleep.end));
+  // Wat je zelf startte of benoemde gaat voor op wat de app herkende.
+  const own = sessions.filter(s => s.start >= at(date, 0, 0) && s.start < at(date, 1, 0)), who = { age: 30, ...settings };
+  const auto = findWorkouts(day, rest, max).filter(w => !own.some(s => s.start < w.end && s.end > w.start));
+  const workouts = [...own.map(s => ({ ...describe(day, s.start, s.end, rest, max, who), type: s.type, id: s.id })), ...auto.map(w => describe(day, w.start, w.end, rest, max, who))].filter(w => !w.type || w.type !== 'geen').sort((a, b) => a.start - b.start);
+  const stress = Array.from({ length: 144 }, (_, i) => { const a = at(date, 0, 0) + i * 600; return sleep && a < sleep.end && a + 600 > sleep.start ? null : tension(day.filter(m => m.t >= a && m.t < a + 600), rest, max, sleep?.hrv); });
+  return { v: VERSION, day: dayKey(date), sleep, ...strain(day, rest, max), kcal: Math.round(day.filter(m => m.worn).reduce((a, m) => a + burn(m.hr, rest, max, who), 0)), workouts, stress, trace, worn: day.filter(m => m.worn).length };
 }

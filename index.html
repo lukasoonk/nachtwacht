@@ -13,14 +13,18 @@
 </head>
 <body>
 <header>
-  <p class="name">Nachtwacht</p>
+  <p id="title" class="name">Nachtwacht</p>
   <button id="status" class="status" type="button"></button>
 </header>
 <p id="demo" class="demo" hidden>Dit is voorbeelddata. <a href="./">Naar je eigen data</a></p>
 <main id="view" tabindex="-1"></main>
 <p id="toast" role="status"></p>
 <nav aria-label="Hoofdmenu">
-  <a href="#herstel">Herstel</a><a href="#live">Live</a><a href="#slaap">Slaap</a><a href="#belasting">Belasting</a><a href="#band">Band</a>
+  <a href="#vandaag"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>Vandaag</a>
+  <a href="#slaap"><svg viewBox="0 0 24 24"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg>Slaap</a>
+  <a href="#live"><svg viewBox="0 0 24 24"><path d="M2.5 12.5h4.2l2.3-6 4.2 11.5 2.6-7 1.2 1.5h4.5"/></svg>Live</a>
+  <a href="#inspanning"><svg viewBox="0 0 24 24"><path d="M5 19v-5M9.7 19V9.5M14.3 19v-7M19 19V5"/></svg>Inspanning</a>
+  <a href="#trends"><svg viewBox="0 0 24 24"><path d="M3.5 17.5 9 11l4 3.5 7.5-9"/><path d="M16 5.2h4.6v4.6"/></svg>Trends</a>
 </nav>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -14,15 +14,12 @@ export function packSamples(list) {
 
 export class Store {
   static async open(name = 'nachtwacht') {
-    const r = indexedDB.open(name, 2);
+    const r = indexedDB.open(name, 3);
     r.onupgradeneeded = () => {
       const d = r.result, old = d.objectStoreNames.contains('batches');
       const b = old ? r.transaction.objectStore('batches') : d.createObjectStore('batches', { keyPath: 'id' });
-      if (!old) b.createIndex('to', 'to');
-      b.createIndex('from', 'from'); // Versie 2: dagen los opzoeken zonder alles te lezen.
-      if (old) return;
-      d.createObjectStore('raw', { keyPath: 'id' });
-      d.createObjectStore('days', { keyPath: 'day' });
+      for (const i of ['to', 'from']) if (!b.indexNames.contains(i)) b.createIndex(i, i);
+      for (const [n, keyPath] of [['raw', 'id'], ['days', 'day'], ['notes', 'day'], ['sessions', 'id']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath });
     };
     const s = new Store(); s.db = await req(r); return s;
   }
@@ -54,13 +51,17 @@ export class Store {
     const rows = await req(this.tx('batches', 'readonly').objectStore('batches').index('to').getAll(IDBKeyRange.lowerBound(min), 1));
     return rows[0] ? Math.max(min, rows[0].from) : null;
   }
-  days() { return req(this.tx('days', 'readonly').objectStore('days').getAll()); }
-  async putDay(d) { const t = this.tx('days', 'readwrite'), e = done(t); t.objectStore('days').put(d); await e; }
-  async clear() { const t = this.tx(['batches', 'raw', 'days'], 'readwrite'), e = done(t); for (const n of ['batches', 'raw', 'days']) t.objectStore(n).clear(); await e; }
+  all(name) { return req(this.tx(name, 'readonly').objectStore(name).getAll()); }
+  async put(name, row) { const t = this.tx(name, 'readwrite'), e = done(t); t.objectStore(name).put(row); await e; }
+  days() { return this.all('days'); }
+  putDay(d) { return this.put('days', d); }
+  async clear() { const n = ['batches', 'raw', 'days', 'notes', 'sessions'], t = this.tx(n, 'readwrite'), e = done(t); for (const x of n) t.objectStore(x).clear(); await e; }
 
   // Back-up als regels JSON, zodat hij ook buiten deze app leesbaar is.
-  async exportBlob() {
+  async exportBlob(settings) {
     const parts = ['{"nachtwacht":1}\n'];
+    if (settings) parts.push(JSON.stringify({ settings }) + '\n');
+    for (const n of ['notes', 'sessions']) for (const row of await this.all(n)) parts.push(JSON.stringify({ [n]: row }) + '\n');
     const keys = await req(this.tx('batches', 'readonly').objectStore('batches').getAllKeys());
     for (const k of keys) {
       const r = await req(this.tx('batches', 'readonly').objectStore('batches').get(k));
@@ -73,9 +74,10 @@ export class Store {
   async importText(text) {
     const lines = text.split('\n').filter(Boolean).map(l => JSON.parse(l));
     if (!lines.length || lines.shift().nachtwacht !== 1) throw new Error('Dit is geen back-up van Nachtwacht.');
-    for (const l of lines) await this.saveBatch(l.id,
+    let settings = null;
+    for (const l of lines) if (l.settings) settings = l.settings; else if (l.notes) await this.put('notes', l.notes); else if (l.sessions) await this.put('sessions', l.sessions); else await this.saveBatch(l.id,
       (l.s || []).map(([ts, hr, rr, acc]) => ({ ts, hr, rr, acc })),
       (l.raw || []).map(h => Uint8Array.from(h.match(/../g) || [], x => parseInt(x, 16))));
-    return lines.length;
+    return settings;
   }
 }

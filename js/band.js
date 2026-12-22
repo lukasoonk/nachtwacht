@@ -1,5 +1,5 @@
 // Verbinding met de band via Web Bluetooth.
-import { UUID, CMD, PKT, META, Reassembler, buildCommand, buildAck, clockPayload, parseHistory, parseLive, parseMeta, parseResponse, parseEvent } from './protocol.js';
+import { UUID, CMD, PKT, META, Reassembler, buildCommand, buildAck, clockPayload, parseHistory, parseLive, parseMeta, parseResponse, parseEvent, alarmPayload } from './protocol.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 
@@ -107,6 +107,10 @@ export class Band extends EventTarget {
     try { await this.send(op, payload); timer = setTimeout(() => { this.waiting.delete(op); give(null); }, ms); return await answer; } finally { clearTimeout(timer); }
   }
   live(on) { return this.send(CMD.LIVE_HR, [on ? 1 : 0]); }
+  async alarm(ts) { // Zet of wist de wektijd op de band zelf.
+    if (ts == null) { await this.send(CMD.DISABLE_ALARM, [1]); return this.set({ alarmAt: null, alarmOk: false }); }
+    this.set({ alarmAt: ts, alarmOk: false }); await this.send(CMD.SET_ALARM, alarmPayload(ts));
+  }
   buzz() { return this.send(CMD.BUZZ, [2, 0, 0, 0, 0]); }
 
   receive(b) {
@@ -117,7 +121,8 @@ export class Band extends EventTarget {
       case PKT.LIVE: { const l = parseLive(b); if (l) this.emit('live', l); break; }
       case PKT.EVENT: {
         if (s) s.count++;
-        const { battery, charging, worn } = parseEvent(b) || {}, p = {};
+        const { battery, charging, worn, alarm } = parseEvent(b) || {}, p = {};
+        if (alarm === 'set') p.alarmOk = true;
         if (battery != null) p.battery = battery; if (charging != null) p.charging = charging; if (worn != null) p.worn = worn;
         if (Object.keys(p).length) this.set(p); break;
       }

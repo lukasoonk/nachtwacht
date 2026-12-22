@@ -2,7 +2,7 @@
 import Foundation
 
 enum Pkt { static let cmd: UInt8 = 0x23, resp: UInt8 = 0x24, live: UInt8 = 0x28, hist: UInt8 = 0x2f, event: UInt8 = 0x30, meta: UInt8 = 0x31, log: UInt8 = 0x32 }
-enum Cmd { static let liveHr: UInt8 = 0x03, setClock: UInt8 = 0x0a, getClock: UInt8 = 0x0b, abort: UInt8 = 0x14, sendHistory: UInt8 = 0x16, historyResult: UInt8 = 0x17, battery: UInt8 = 0x1a, hello: UInt8 = 0x23, buzz: UInt8 = 0x4f }
+enum Cmd { static let liveHr: UInt8 = 0x03, setClock: UInt8 = 0x0a, getClock: UInt8 = 0x0b, abort: UInt8 = 0x14, sendHistory: UInt8 = 0x16, setAlarm: UInt8 = 0x42, disableAlarm: UInt8 = 0x45, historyResult: UInt8 = 0x17, battery: UInt8 = 0x1a, hello: UInt8 = 0x23, buzz: UInt8 = 0x4f }
 
 func crc8(_ b: ArraySlice<UInt8>) -> UInt8 {
     var c: UInt8 = 0
@@ -42,6 +42,34 @@ final class Reassembler {
         }
         buf.removeFirst(at)
         return out
+    }
+}
+
+// Wektijd zoals de echte app hem stuurt: versie 1, tijd, geen fracties, standaard trilling.
+func alarmPayload(_ ts: UInt32) -> [UInt8] { [1] + le32(ts) + [0, 0, 0, 0] }
+
+struct Alarm: Equatable {
+    var on = false, minute = 420, window = 0, days: Set<Int> = [] // 0 = zondag, net als in de interface
+    func next(after now: Date, _ cal: Calendar = .current) -> Date? {
+        guard on, !days.isEmpty else { return nil }
+        for i in 0..<8 {
+            guard let day = cal.date(byAdding: .day, value: i, to: cal.startOfDay(for: now)), let at = cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day) else { continue }
+            if at > now, days.contains(cal.component(.weekday, from: at) - 1) { return at }
+        }
+        return nil
+    }
+}
+
+// Slim wekken: diepe slaap herken je aan een lage, vlakke hartslag. Stijgt die, dan slaap je licht en word je makkelijker wakker.
+struct LightSleep {
+    private var minutes: [(Int, Double, Int)] = []
+    mutating func feed(_ hr: Int, at t: TimeInterval) -> Bool {
+        guard hr > 0 else { return false }
+        let m = Int(t / 60)
+        if minutes.last?.0 == m { minutes[minutes.count - 1].1 += Double(hr); minutes[minutes.count - 1].2 += 1 } else { minutes.append((m, Double(hr), 1)) }
+        let full = minutes.dropLast().map { $0.1 / Double($0.2) }
+        guard full.count >= 6 else { return false }
+        return full.suffix(2).allSatisfy { $0 >= full.dropLast(2).min()! + 4 }
     }
 }
 

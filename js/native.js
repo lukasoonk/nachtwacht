@@ -27,6 +27,10 @@ export class NativeBand extends EventTarget {
   disconnect() { return this.ask('disconnect'); }
   live(on) { return this.ask('live', { on }); }
   buzz() { return this.ask('buzz'); }
+  plan(p) { return this.ask('plan', { plan: p }); } // Wekker en meldingen: de app voert ze uit, ook als dit scherm slaapt.
+  notify() { return this.ask('notify'); }
+  tap() { return this.ask('tap').catch(() => {}); }
+  awake(on) { return this.ask('awake', { on }).catch(() => {}); }
   async share(blob, name) {
     await this.ask('share', { start: name });
     const text = await blob.text(); for (let i = 0; i < text.length; i += 1e6) await this.ask('share', { part: text.slice(i, i + 1e6) });

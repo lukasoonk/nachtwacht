@@ -4,7 +4,7 @@ const uuid = n => `6108000${n}-8d6d-82b8-614a-1c8cb0f8dcc6`;
 export const UUID = { service: uuid(1), cmdTo: uuid(2), cmdFrom: uuid(3), events: uuid(4), data: uuid(5) };
 export const PKT = { CMD: 0x23, RESP: 0x24, LIVE: 0x28, HIST: 0x2f, EVENT: 0x30, META: 0x31, LOG: 0x32 };
 // Alleen commando's die de app echt nodig heeft. Reset-, wis- en firmwarecommando's staan er bewust niet in.
-export const CMD = { LIVE_HR: 0x03, SET_CLOCK: 0x0a, GET_CLOCK: 0x0b, ABORT: 0x14, SEND_HISTORY: 0x16, HISTORY_RESULT: 0x17, BATTERY: 0x1a, HELLO: 0x23, BUZZ: 0x4f };
+export const CMD = { LIVE_HR: 0x03, SET_CLOCK: 0x0a, GET_CLOCK: 0x0b, ABORT: 0x14, SEND_HISTORY: 0x16, HISTORY_RESULT: 0x17, BATTERY: 0x1a, HELLO: 0x23, SET_ALARM: 0x42, DISABLE_ALARM: 0x45, BUZZ: 0x4f };
 export const META = { START: 1, END: 2, COMPLETE: 3 };
 
 export function crc8(b) {
@@ -34,6 +34,9 @@ export function clockPayload(ms = Date.now()) {
   v.setUint32(4, Math.floor((ms % 1000) * 32768 / 1000), true);
   return p;
 }
+
+// De band bewaart één wektijd en trilt dan zelf, ook zonder telefoon in de buurt.
+export function alarmPayload(ts) { const p = new Uint8Array(9); p[0] = 1; view(p).setUint32(1, ts, true); return p; }
 
 // Knipt frames uit de bytestroom op basis van lengte: 0xAA komt ook gewoon in metingen voor.
 export class Reassembler {
@@ -98,6 +101,7 @@ export function parseEvent(b) {
   const id = b[2] | (b[3] << 8), e = { id };
   if (id === 7 || id === 8) e.charging = id === 7;
   if (id === 9 || id === 10) e.worn = id === 9;
+  if (id === 56 || id === 57 || id === 59) e.alarm = { 56: 'set', 57: 'fired', 59: 'off' }[id];
   if (id === 3 && b.length >= 24) { const p = view(b).getUint32(13, true) / 10; if (p <= 100) { e.battery = p; e.charging = b[21] !== 0; } }
   return e;
 }

@@ -14,7 +14,7 @@ jobs:
         with: { name: ipa, path: Nachtwacht.ipa }
   simulator:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: bash ios/build.sh iphonesimulator out && codesign -s - out/Nachtwacht.app
@@ -28,6 +28,7 @@ jobs:
           xcrun simctl launch $D $A; sleep 45; xcrun simctl io $D screenshot shots/2-metingen.png; echo "over: $(ls "$P" | wc -l)"
           xcrun simctl terminate $D $A; xcrun simctl launch $D $A; sleep 10; xcrun simctl io $D screenshot shots/3-herstart.png
           xcrun simctl spawn $D launchctl list | grep nachtwacht
+          for t in vandaag slaap inspanning trends band live; do xcrun simctl terminate $D $A; xcrun simctl launch $D $A voorbeeld "#$t"; sleep 20; xcrun simctl io $D screenshot shots/4-$t.png; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

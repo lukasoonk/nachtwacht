@@ -2,7 +2,7 @@ import UIKit
 import WebKit
 
 @main final class AppDelegate: UIResponder, UIApplicationDelegate {
-    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool { BandLink.shared.resume(); return true }
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool { Planner.start(); BandLink.shared.resume(); return true }
     func application(_ a: UIApplication, configurationForConnecting s: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let c = UISceneConfiguration(name: nil, sessionRole: s.role); c.delegateClass = SceneDelegate.self; return c
     }
@@ -34,6 +34,7 @@ final class Files: NSObject, WKURLSchemeHandler {
 }
 
 final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate {
+    private let tapper = UISelectionFeedbackGenerator()
     private var web: WKWebView!, share: FileHandle?, shareURL: URL?
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override func viewDidLoad() {
@@ -50,7 +51,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
             guard let d = try? JSONSerialization.data(withJSONObject: value), let s = String(data: d, encoding: .utf8) else { return }
             self?.web.evaluateJavaScript("window.nachtwachtNative?.('\(type)',\(s))")
         }
-        web.load(URLRequest(url: URL(string: "nachtwacht://app/" + (ProcessInfo.processInfo.arguments.contains("voorbeeld") ? "?voorbeeld" : ""))!))
+        web.load(URLRequest(url: URL(string: "nachtwacht://app/" + (ProcessInfo.processInfo.arguments.contains("voorbeeld") ? "?voorbeeld" : "") + (ProcessInfo.processInfo.arguments.first { $0.hasPrefix("#") } ?? ""))!))
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
 
@@ -64,6 +65,10 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         case "live": link.live(b["on"] as? Bool ?? false); reply(true, nil)
         case "buzz": link.buzz(); reply(true, nil)
         case "sync": link.sync { r in switch r { case .success(let n): reply(n, nil); case .failure(let e): reply(nil, e.message) } }
+        case "plan": Planner.set(b["plan"] as? [String: Any] ?? [:]); link.arm(); reply(true, nil)
+        case "notify": Planner.ask { reply($0, nil) }
+        case "tap": tapper.selectionChanged(); reply(true, nil)
+        case "awake": UIApplication.shared.isIdleTimerDisabled = b["on"] as? Bool ?? false; reply(true, nil)
         case "pending": reply(link.inbox.list(), nil)
         case "drop": link.inbox.drop(b["names"] as? [String] ?? []); reply(true, nil)
         case "share": do { try shareStep(b); reply(true, nil) } catch { reply(nil, "Back-up maken lukte niet.") }

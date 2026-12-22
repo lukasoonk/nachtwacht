@@ -29,9 +29,24 @@ export function* person(from, to, seed = 7) {
     } else if (train) { hr = 128 + 34 * Math.sin((h - 18) / 0.9 * Math.PI) + 6 * Math.sin(ts / 40); hrv = 8; move = 0.7; }
     else { hr = 72 + 9 * Math.sin(ts / 2300) + 5 * Math.sin(ts / 310); hrv = 34; move = 0.12; if (ts % 40 === 0) ang = r() * 2.4 - 1.2; }
     hr = Math.round(hr + r() * 1.5); beat += hr / 60;
-    const rr = []; while (beat >= 1) { beat--; rr.push(Math.round(60000 / hr + (r() + r() - 1) * hrv * 1.73)); }
+    const rr = []; while (beat >= 1) { beat--; rr.push(Math.round(60000 / hr + (r() + r() - 1) * hrv * 1.73 + (asleep ? 28 * Math.sin(ts * Math.PI / 2 * 0.97) : 0))); }
     yield { ts, hr, rr, acc: [Math.cos(ang) + (r() - 0.5) * move, (r() - 0.5) * move, Math.sin(ang) + (r() - 0.5) * move] };
   }
+}
+
+// Eerdere dagen voor het voorbeeld, als kant-en-klare dagresultaten.
+export function pastDays(from, count, seed = 3) {
+  const r = rnd(seed), out = [], notes = []; let form = 0, drank = false;
+  for (let i = count; i > 0; i--) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() - i), base = d / 1000; form = 0.6 * form + (r() - 0.5) * 1.6 - (drank ? 0.9 : 0);
+    const len = Math.round(440 + form * 18 + (r() - 0.5) * 70), end = Math.floor(base + 7 * 3600 + (r() - 0.5) * 3600), wake = 14 + Math.floor(r() * 24), n = len + wake, deep = Math.round(len * (0.17 + r() * 0.05)), rem = Math.round(len * (0.2 + r() * 0.05));
+    const train = r() < 0.5, score = +(train ? 11 + r() * 5 : 4 + r() * 4).toFixed(1), stages = Array.from({ length: n }, (_, k) => { const c = (k % 92) / 92; return k % 61 < 2 ? 'wake' : c > 0.25 && c < 0.55 && k < 300 ? 'deep' : c > 0.75 && k > 60 ? 'rem' : 'light'; });
+    const trace = Array.from({ length: 144 }, (_, k) => Math.round(k < 42 ? 52 - form : train && k >= 108 && k < 114 ? 150 + r() * 15 : 72 + 9 * Math.sin(k / 9) + r() * 5));
+    out.push({ v: 3, day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, sleep: { start: end - n * 60, end, asleep: len, wake, deep, rem, light: len - deep - rem, efficiency: Math.round(100 * len / n), rhr: Math.round(50 - form * 1.4), hrv: Math.round(63 + form * 7), resp: +(14.6 + (r() - 0.5) * 0.7).toFixed(1), stages, hr: stages.map((s, k) => Math.round(52 - form + (s === 'rem' ? 4 : s === 'deep' ? -3 : 0) + Math.sin(k / 7))) },
+      score, zones: train ? [70, 22, 18, 16, 6] : [55, 6, 0, 0, 0], kcal: Math.round(score * 48), workouts: train ? [{ start: base + 18 * 3600, end: base + 18.9 * 3600, avg: 148, peak: 171, strain: +(score - 2).toFixed(1), zones: [2, 6, 18, 20, 8], kcal: 520, drop: 24 + Math.round(r() * 10), hr: Array.from({ length: 54 }, (_, k) => Math.round(128 + 34 * Math.sin(k / 54 * Math.PI))) }] : [], stress: trace.map((h, k) => k < 42 || h > 120 ? null : +Math.min(3, Math.max(0, (h - 62) / 12 + r() * 0.5)).toFixed(1)), trace, worn: 1400 });
+    drank = r() < 0.25; notes.push({ day: out.at(-1).day, tags: [drank && 'alcohol', r() < 0.4 && 'lezen', r() < 0.3 && 'scherm'].filter(Boolean) });
+  }
+  return { days: out, notes };
 }
 
 class Char extends EventTarget {
@@ -65,6 +80,7 @@ export class SimBluetooth {
         else if (op === CMD.SEND_HISTORY) this.burst();
         else if (op === CMD.HISTORY_RESULT && b[3] === 1) { this.acked.push(v.getUint32(4, true)); this.next = v.getUint32(4, true) + 1; this.burst(); }
         else if (op === CMD.LIVE_HR) { clearInterval(this.timer); if (b[3]) this.startLive(); }
+        else if (op === CMD.SET_ALARM) { this.reply(seq, op); this.alarmAt = v.getUint32(4, true); const e = new Uint8Array(12); e[0] = PKT.EVENT; e[2] = 56; this.c[UUID.events].push(e); }
         else this.reply(seq, op);
       }, 0);
     }
