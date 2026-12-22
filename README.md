@@ -1,6 +1,6 @@
 # Nachtwacht
 
-Webapp die je eigen WHOOP 4.0 via Bluetooth uitleest. Metingen blijven in je browser; er is geen server en geen account.
+Web- en iPhone-app die je eigen WHOOP 4.0 via Bluetooth uitleest: herstel, slaap, belasting, trends, training, ademhaling en een wekker op je pols. Metingen blijven in je browser; er is geen server en geen account.
 
 - iPhone: open de app in Bluefy. Android, Windows en Mac: Chrome.
 - Scores zijn eigen schattingen, niet die van WHOOP en niet medisch.

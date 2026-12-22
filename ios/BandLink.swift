@@ -15,7 +15,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var queue: [([UInt8], ((Error?) -> Void)?)] = [], writing = false, seq: UInt8 = 0, epoch = 0
     private var connectWaiters: [Done] = [], syncWaiters: [(Result<Int, SyncError>) -> Void] = []
     private var found: [UUID: (CBPeripheral, Int)] = [:], scanning = false, ready = false, clockTries = 0, liveOn = false, lastTry = Date.distantPast
-    private var wake = LightSleep(), waking = false
+    private var wake = LightSleep(), waking = false, lastArm = Date.distantPast
     private(set) var state: [String: Any] = ["connected": false]
 
     private var savedId: UUID? { get { prefs.string(forKey: "band").flatMap(UUID.init) } set { prefs.set(newValue?.uuidString, forKey: "band") } }
@@ -55,10 +55,12 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     // MARK: Wekker
     // De band bewaart één wektijd en trilt dan zelf. Hier wordt steeds de eerstvolgende klaargezet.
-    func arm(force: Bool = false) {
+    func arm() {
         guard ready else { return }
         let at = Planner.alarm.next(after: Date())?.timeIntervalSince1970 ?? 0, was = prefs.double(forKey: "armed")
-        if at == was, !force, at == 0 || prefs.bool(forKey: "armedOk") { return }
+        // Geen bevestiging gekregen: hooguit elke tien minuten opnieuw proberen.
+        if at == was, at == 0 || prefs.bool(forKey: "armedOk") || Date().timeIntervalSince(lastArm) < 600 { return }
+        lastArm = Date()
         if at > 0 { prefs.set(at, forKey: "armed"); prefs.set(false, forKey: "armedOk"); send(Cmd.setAlarm, alarmPayload(UInt32(at))) }
         else if was > 0 { send(Cmd.disableAlarm, [1]) { [prefs] e in if e == nil { prefs.set(0, forKey: "armed") } } }
         set([:])

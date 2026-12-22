@@ -51,7 +51,7 @@ svg path{fill:none}.sd-t{stroke:#5d6d67;stroke-width:1}.sd-b{stroke:var(--line);
 .chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button,.segment button{min-height:2.75rem;padding:0 1rem;border-radius:1.5rem;border:1px solid var(--edge);background:none}
 .chips button[aria-pressed=true],.segment button[aria-pressed=true]{background:var(--platinum);border-color:var(--platinum);color:#0e1513}
 .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-1.5rem;padding:.25rem 1.5rem}.tabs button{flex:none}.tabs::-webkit-scrollbar{display:none}
-.days{margin:.75rem 0;gap:.25rem;justify-content:space-between}.days button{padding:0;width:2.75rem;border-radius:50%}
+.days{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:0;margin:.75rem -.25rem}.days button{padding:0;width:2.75rem;border-radius:50%}.lead+.row{margin-top:1.25rem}
 .segment{display:flex;gap:.25rem;margin-top:1.25rem;border-radius:1.5rem;background:var(--raise);padding:.25rem}.segment button{flex:1;border:0;padding:0 .5rem}
 
 .facts{display:grid;grid-template-columns:1fr auto auto;margin-top:1.75rem}h2+.facts,section>.facts{margin-top:1rem}
