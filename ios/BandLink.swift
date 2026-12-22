@@ -107,8 +107,9 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private func attach(_ b: CBPeripheral) { band = b; b.delegate = self; central?.connect(b) } // Zonder tijdslimiet: iOS verbindt zodra de band in de buurt is.
     private func down() {
         ready = false; tx = nil; writing = false; let q = queue; queue = []
-        parsers = [:]; q.forEach { $0.1?(CBError(.peripheralDisconnected)) }
-        syncer.linkLost(); set(["connected": false])
+        parsers = [:]; syncer.linkLost() // Eerst stoppen, anders vraagt een afgemelde opdracht om een nieuwe poging.
+        q.forEach { $0.1?(CBError(.peripheralDisconnected)) }
+        set(["connected": false])
     }
 
     func centralManager(_ c: CBCentralManager, willRestoreState d: [String: Any]) {
