@@ -34,7 +34,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             guard let s = self else { return }
             if case .success(let n) = r { s.lastSync = Date(); s.note(n) }
             let w = s.syncWaiters; s.syncWaiters = []; w.forEach { $0(r) }
-            if s.liveOn { s.send(Cmd.liveHr, [1]) }
+            if s.liveOn || s.waking { s.send(Cmd.liveHr, [1]) }
         }
     }
     // Alleen starten als er al een band is; anders verschijnt de Bluetooth-vraag te vroeg.
@@ -58,6 +58,8 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func arm() {
         guard ready else { return }
         let at = Planner.alarm.next(after: Date())?.timeIntervalSince1970 ?? 0, was = prefs.double(forKey: "armed")
+        // Net afgegaan: de band trilt misschien nog, dus even afblijven. De volgende komt vanzelf.
+        if was > 0, (0..<120).contains(Date().timeIntervalSince1970 - was) { return }
         // Geen bevestiging gekregen: hooguit elke tien minuten opnieuw proberen.
         if at == was, at == 0 || prefs.bool(forKey: "armedOk") || Date().timeIntervalSince(lastArm) < 600 { return }
         lastArm = Date()
@@ -97,7 +99,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if let b = band { central?.cancelPeripheralConnection(b) }
         band = nil; down()
     }
-    func live(_ on: Bool) { liveOn = on; if ready && !syncer.active { send(Cmd.liveHr, [on ? 1 : 0]) } }
+    func live(_ on: Bool) { liveOn = on; if ready && !syncer.active { send(Cmd.liveHr, [on || waking ? 1 : 0]) } }
     func buzz() { if ready { send(Cmd.buzz, [2, 0, 0, 0, 0]) } }
     func sync(_ done: @escaping (Result<Int, SyncError>) -> Void) {
         guard ready else { return done(.failure(SyncError(message: "De band is niet verbonden."))) }
@@ -146,7 +148,7 @@ final class BandLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     private func attach(_ b: CBPeripheral) { band = b; b.delegate = self; central?.connect(b) } // Zonder tijdslimiet: iOS verbindt zodra de band in de buurt is.
     private func down() {
-        ready = false; tx = nil; writing = false; let q = queue; queue = []
+        ready = false; waking = false; tx = nil; writing = false; let q = queue; queue = []
         parsers = [:]; syncer.linkLost() // Eerst stoppen, anders vraagt een afgemelde opdracht om een nieuwe poging.
         q.forEach { $0.1?(CBError(.peripheralDisconnected)) }
         set(["connected": false])

@@ -53,6 +53,7 @@ async function pushPlan() {
   const at = I.nextAlarm(settings.alarm), p = x.plan();
   if (band.plan) return band.plan({ alarm: { ...settings.alarm, minute: I.parseTime(settings.alarm.time) }, notify: { ...settings.notify, morningMinute: I.parseTime(settings.notify.morningAt), bedMinute: p.bed == null ? null : (p.bed + 1410) % 1440 } });
   const known = +localStorage.getItem(`${PREF}-wekker`) || null; if (!band.state.connected || (at ?? null) === known && (!at || band.state.alarmOk)) return;
+  if (known && Date.now() / 1000 - known >= 0 && Date.now() / 1000 - known < 120) return; // De band trilt misschien nog.
   await band.alarm(at); at ? localStorage.setItem(`${PREF}-wekker`, at) : localStorage.removeItem(`${PREF}-wekker`);
 }
 
