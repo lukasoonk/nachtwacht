@@ -29,7 +29,7 @@ const seconds = () => Date.now() / 1000, pause = (ms = 0) => new Promise(ok => s
 // ── Instellingen ────────────────────────────────────────────────────────────
 // Alleen wat je zelf verandert wordt bewaard. Wijzigt de standaard in aanpassen.js, dan krijgt iedereen die dus mee.
 const settings = {};
-const defaults = () => ({ age: 30, maxHr: null, need: cfg.slaapdoel, steps: cfg.stappendoel, sex: '', weight: demo ? 76 : null, height: demo ? 181 : null, face: cfg.wijzerplaat, accent: null, mode: cfg.scherm, big: false, sound: true, cards: null, blocks: [], tags: [], sports: [], lifts: [], plans: [], zones: null, keep: 90, nightWindow: 30, nightSound: true, welcomed: false, backupAt: 0,
+const defaults = () => ({ age: 30, maxHr: null, need: cfg.slaapdoel, steps: cfg.stappendoel, sex: '', weight: demo ? 76 : null, height: demo ? 181 : null, face: cfg.wijzerplaat, accent: null, mode: cfg.scherm, big: false, sound: true, cards: null, blocks: [], tags: [], sports: [], lifts: [], plans: [], zones: null, keep: 90, nightWindow: 30, nightSound: true, welcomed: false, backupAt: 0, backupLater: 0,
   alarm: { on: false, time: '07:00', weekend: null, window: 0, days: [1, 2, 3, 4, 5] }, notify: { expiry: false, battery: false, morning: false, morningAt: '08:00', bed: false } });
 function adopt(own = {}) {
   const d = defaults(); Object.assign(settings, d, own, { alarm: { ...d.alarm, ...own.alarm }, notify: { ...d.notify, ...own.notify } });
@@ -49,7 +49,7 @@ let store, band, cache = new Map(), today = midnight(); const job = { pull: null
 const x = {
   settings, demo, native, live, days: new Map(), notes: new Map(), edits: new Map(), sessions: [], checks: [], date: midnight(), today: midnight, connecting: false, refused: false, unfinished: false, metric: null, span: 30, back: 0, card: null, file: null, space: null, fresh: false,
   get band() { return band; }, get busy() { return (job.pull ?? job.calc)?.text ?? ''; }, get progress() { const j = job.pull ?? job.calc; return j && !j.quiet ? j : null; },
-  get lastSync() { return Math.max(read(KEY.synced) || 0, (band.state.log?.[0]?.t ?? 0) * 1000); }, get backupDue() { return !demo && x.days.size >= 14 && Date.now() - settings.backupAt > 14 * 864e5; },
+  get lastSync() { return Math.max(read(KEY.synced) || 0, (band.state.log?.[0]?.t ?? 0) * 1000); }, get backupDue() { return !demo && I.backupDue(x.days.size, settings); },
   recovery(d) { const k = dayKey(d); if (!cache.has(k)) cache.set(k, I.recoveryAt(x.days, d, settings.need * 60)); return cache.get(k); },
   coach() { const labels = Object.fromEntries(Object.entries(labelsOf(settings)).map(([k, v]) => [k, esc(v)])); return I.coach({ days: x.days, notes: x.notes, date: x.date, need: settings.need * 60, labels, plan: +x.date === +midnight() ? x.plan() : null, steps: settings.steps }); },
   plan() { const at = I.nextAlarm(settings.alarm), soon = at && at - seconds() < 36 * 3600; return I.sleepPlan(x.days, new Date().getHours() < 5 ? I.addDays(midnight(), -1) : midnight(), settings.need * 60, soon ? I.wakeTime(settings.alarm, new Date(at * 1000)) : null); }, // Na middernacht hoort de nacht nog bij gisteren.
@@ -176,7 +176,7 @@ async function collect() { // De iPhone-app heeft op de achtergrond opgehaald. I
 async function connect(choose = false) {
   if (x.connecting) return; if (!band.bt) throw new Error('Deze browser heeft geen Bluetooth.'); if (choose) band.disconnect();
   const opening = band.connect({ choose }); x.connecting = true; render(); // Het keuzevenster mag alleen direct op een tik open.
-  try { await opening; x.refused = false; settings.welcomed = true; save(); } finally { x.connecting = false; render(); }
+  try { await opening; x.refused = false; settings.welcomed = true; settings.backupLater ||= Date.now(); save(); } finally { x.connecting = false; render(); }
 }
 async function sync(quiet = false) {
   if (job.pull) { if (!quiet) { job.pull.quiet = false; render(); } return; } const opening = band.state.connected ? null : connect(); const j = job.pull = { text: opening ? 'Verbinden' : 'Metingen ophalen', part: null, left: null, upTo: null, quiet }; x.unfinished = true; write(KEY.begun, 1); if (quiet) status(); else render();
@@ -250,7 +250,7 @@ const actions = {
   welcome() { const bad = view.querySelector('input:invalid'); if (bad) return void bad.reportValidity(); settings.welcomed = true; save(); render(); scrollTo(0, 0); },
   copy: () => copy(here(), 'Adres gekopieerd.'), async share() { if (navigator.share) await navigator.share({ title: cfg.naam, url: here() }); else await copy(here(), 'Adres gekopieerd. Stuur het naar iemand met een WHOOP 4.0.'); },
   reload() { if (live.training) return toast('Maak eerst je training af.'); location.reload(); }, async update() { toast('Even kijken.'); x.fresh = await check(); render(); toast(x.fresh ? 'Er staat een nieuwe versie klaar.' : 'Je hebt de nieuwste versie.'); },
-  backup: () => backup(false), backupAll: () => backup(true), giveFile: () => hand(x.file, x.file.name.endsWith('.txt') ? backedUp : null),
+  laterBackup() { settings.backupLater = Date.now(); save(); render(); toast('Over twee weken vragen we het nog eens.'); }, backup: () => backup(false), backupAll: () => backup(true), giveFile: () => hand(x.file, x.file.name.endsWith('.txt') ? backedUp : null),
   csv: () => hand(new File(['\ufeff', I.csv(x.days, x.notes, labelsOf(settings))], `nachtwacht-${dayKey(new Date())}.csv`, { type: 'text/csv' })), ai: () => copy(I.summary({ days: x.days, notes: x.notes, date: midnight(), need: settings.need * 60, labels: labelsOf(settings), settings }), 'Gekopieerd. Plak het in ChatGPT, Claude of een andere chat.'),
   copyLog: () => copy(readLog().map(([t, s]) => `${new Date(t).toLocaleString('nl-NL')} ${s}`).join('\n'), 'Logboek gekopieerd.'), shareCard: () => hand(x.card.file),
   async wipe() { if (!(await ask({ title: 'Alles verwijderen?', text: 'Je metingen, trainingen en dagboek op dit toestel verdwijnen. Dit kan niet ongedaan worden gemaakt.', ok: 'Verwijderen', danger: true }))) return; await store.clear(); for (const m of [x.days, x.notes, x.edits, cache]) m.clear(); x.sessions = []; x.checks = []; for (const k of [KEY.todo, KEY.synced, KEY.begun]) write(k, null); location.hash = 'vandaag'; render(); toast('Alles is verwijderd.'); },

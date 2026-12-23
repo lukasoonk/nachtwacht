@@ -121,6 +121,8 @@ export function csv(days, notes = new Map(), labels = {}) {
   return ['datum;belasting;actieve_kcal;stappen;in_slaap;wakker;slaap_min;diep_min;rem_min;licht_min;dutjes_min;hrv_ms;rusthartslag;ademhaling;huidtemperatuur;trainingen;dagboek',
     ...[...days.values()].sort((a, b) => a.day < b.day ? -1 : 1).map(({ day, score, kcal, steps, sleep: s, naps, workouts }) => [day, n(score), n(kcal), n(steps), t(s?.start), t(s?.end), n(s?.asleep), n(s?.deep), n(s?.rem), n(s?.light), n((naps ?? []).reduce((a, q) => a + q.asleep, 0)), n(s?.hrv), n(s?.rhr), n(s?.resp), n(s?.tmp), workouts?.length ?? 0, `"${(notes.get(day)?.tags ?? []).map(q => labels[q] ?? q).join(', ').replaceAll('"', "'")}"`].join(';'))].join('\n') + '\n';
 }
+// Vraag om een back-up als er iets te verliezen is, hooguit eens per twee weken en niet meteen op de eerste dag.
+export const backupDue = (days, { backupAt, backupLater }, now = Date.now()) => days >= 14 && now - Math.max(backupAt || 0, backupLater || 0) > 14 * 864e5;
 // Een samenvatting in gewone tekst, om zelf aan een AI-assistent voor te leggen.
 export function summary({ days, notes, date, need, labels, settings }) {
   const row = d => { const s = d.sleep, r = recoveryAt(days, fromKey(d.day), need).score, tags = (notes.get(d.day)?.tags ?? []).map(q => labels[q] ?? q); return [d.day, r != null && `herstel ${r}%`, s && `slaap ${hours(s.asleep)} (diep ${s.deep}, REM ${s.rem} min)`, s?.hrv && `HRV ${s.hrv}`, s?.rhr && `rustpols ${s.rhr}`, `belasting ${num(d.score)}`, d.steps && `${d.steps} stappen`, d.workouts?.length && `${d.workouts.length}x training`, tags.length && tags.join(' + ')].filter(Boolean).join(', '); };

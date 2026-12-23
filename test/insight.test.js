@@ -5,6 +5,10 @@ import { dayKey } from '../js/metrics.js';
 import * as I from '../js/insight.js';
 const end = new Date(2026, 11, 20), past = pastDays(new Date(2026, 11, 21), 60), days = new Map(past.days.map(d => [d.day, d])), notes = new Map(past.notes.map(n => [n.day, n])), labels = { alcohol: 'Alcohol', lezen: 'Gelezen', scherm: 'Scherm' };
 
+test('back-up: niet op de eerste dag, daarna hooguit eens per twee weken', () => {
+  const now = +end, ago = d => now - d * 864e5, due = (n, s) => I.backupDue(n, s, now); assert.equal(due(14, { backupAt: 0, backupLater: ago(0) }), false, 'net gekoppeld met een volle band'); assert.equal(due(28, { backupAt: 0, backupLater: ago(15) }), true);
+  assert.equal(due(28, { backupAt: ago(3), backupLater: ago(40) }), false); assert.equal(due(60, { backupAt: ago(40), backupLater: ago(2) }), false, 'op Later getikt'); assert.equal(due(60, { backupAt: ago(40), backupLater: 0 }), true); assert.equal(due(5, {}), false); assert.equal(due(20, {}), true);
+});
 test('volgende wektijd slaat dagen over die uit staan', () => {
   const a = { on: true, time: '07:00', days: [1, 2, 3, 4, 5] }, fri = new Date(2026, 11, 18, 8); assert.equal(+new Date(2026, 11, 21, 7) / 1000, I.nextAlarm(a, fri)); assert.equal(I.nextAlarm({ ...a, on: false }, fri), null); assert.equal(I.nextAlarm({ ...a, days: [] }, fri), null); assert.equal(I.nextAlarm(a, new Date(2026, 11, 18, 6)), +new Date(2026, 11, 18, 7) / 1000);
 });

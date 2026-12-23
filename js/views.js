@@ -39,7 +39,7 @@ export function notice(x) {
   if (s.connected && s.clockProblem) return box('De klok van je band loopt niet goed, daardoor geeft hij geen metingen vrij. Leg hem een kwartier op de lader en verbind opnieuw.');
   if (s.connected && s.battery != null && s.battery < 20 && !s.charging) return box(`Je band heeft nog ${Math.round(s.battery)}% batterij. Leg hem op de lader, dat kan om je pols.`);
   if (stale(x)) return box(`Bijgewerkt ${ago(x.lastSync)}`, 'sync', 'Verbinden');
-  if (x.backupDue) return `<div class="panel notice"><span>Je metingen staan alleen op dit toestel. Maak af en toe een back-up.</span><a class="act small" href="#instellingen/data">Back-up maken</a></div>`;
+  if (x.backupDue) return `<div class="panel notice"><span>Tijd voor een back-up</span>${act('Later', 'laterBackup', 'quiet small')}<a class="act small" href="#instellingen/data">Maken</a></div>`;
   return '';
 }
 const updated = x => `<div class="updated"><span>${x.lastSync ? `Bijgewerkt ${ago(x.lastSync)}` : 'Nog niet bijgewerkt'}</span>${x.busy ? '' : act(x.band.state.connected ? 'Nu bijwerken' : 'Verbinden', 'sync', 'small')}</div>`;
