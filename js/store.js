@@ -63,7 +63,7 @@ export class Store {
     const now = Date.now() / 1000 + 3600; from = Math.max(16e8, Math.floor(from / 300) * 300); let first = null;
     for (let u = blockOf(from); u <= blockOf(now); u++) {
       const a = Math.max(from, u * 86400), z = Math.min(now, (u + 1) * 86400), mins = [], part = this.old ? 86400 : 10800; // In stukken van drie uur, dan blijft het scherm intussen soepel.
-      for (let s = a; s < z; s = Math.floor(s / part + 1) * part) { const e = Math.min(z, Math.floor(s / part + 1) * part), list = await this.samples(s - 5, e); if (list.length) mins.push(...toMinutes(list).filter(m => m.t >= s)); }
+      for (let s = a; s < z; s = Math.floor(s / part + 1) * part) { const e = Math.min(z, Math.floor(s / part + 1) * part), list = await this.samples(s - 5, e); if (list.length) { mins.push(...toMinutes(list).filter(m => m.t >= s)); await new Promise(ok => setTimeout(ok)); } } // Even ruimte om te tekenen.
       if (!mins.length) continue; await this.keep(u, mins); first ??= mins[0]?.t; step(u * 86400);
     }
     return first;
