@@ -11,7 +11,7 @@ Zet in de WHOOP-app of bij de Bluetooth-instellingen van je telefoon eerst de ba
 
 ## Wat een website niet kan
 
-Bijwerken gebeurt alleen als het scherm open is. Er zijn geen meldingen als de app dicht is en geen koppeling met Apple Gezondheid. De band bewaart ongeveer twee weken, dus een dag overslaan geeft niet. In de map `ios` staat een eigen iPhone-app die ook op de achtergrond bijwerkt, maar die moet je elke zeven dagen opnieuw installeren.
+Bijwerken gebeurt alleen als het scherm open is. Er zijn geen meldingen als de app dicht is en geen koppeling met Apple Gezondheid. De band bewaart ongeveer twee weken, dus een dag overslaan geeft niet. In de map `ios` staat een eigen iPhone-app die ook op de achtergrond bijwerkt, maar die moet je elke zeven dagen opnieuw installeren. Een nieuwe versie daarvan bouw je op GitHub bij Actions, iPhone-app, Run workflow.
 
 ## Zelf aanpassen
 
