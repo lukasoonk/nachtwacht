@@ -12,12 +12,10 @@ jobs:
       - run: node --test
   # Elke iPhone gebruikt de motor van Safari, ook in Bluefy. Die doet soms iets anders dan Chrome.
   safari:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    container: mcr.microsoft.com/playwright:v1.57.0-noble
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
       - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.57.0
-      - run: for i in 1 2 3; do timeout 200 npx playwright install --with-deps webkit > zet.log 2>&1 && exit 0; tail -3 zet.log; done; exit 1
       - run: node --test --test-name-pattern=Safari test/schermen.test.js

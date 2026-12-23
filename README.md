@@ -48,7 +48,7 @@ Open dan `http://localhost:8471/?voorbeeld`. Dat toont een verzonnen persoon met
 | Live, training en nachtklok | `js/live.js`, `js/training.js`, `js/night.js` |
 | Verbinding met de band | `js/band.js`, `js/protocol.js` |
 
-Maak je een nieuw bestand, zet het dan ook in de lijst in `js/update.js`. Bij elke wijziging op GitHub draaien de tests vanzelf. Ze rekenen alles na en openen elk scherm in een echte browser; klopt er iets niet, dan krijg je een mail met de naam van het scherm.
+Maak je een nieuw bestand, zet het dan ook in de lijst in `js/update.js`. Bij elke wijziging op GitHub draaien de tests vanzelf. Ze rekenen alles na en openen elk scherm in Chrome en in de motor van Safari; klopt er iets niet, dan krijg je een mail en staat bij Actions welk scherm het is.
 
 ## Hoe het met je metingen omgaat
 
