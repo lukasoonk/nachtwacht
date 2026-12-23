@@ -103,14 +103,14 @@ const repaint = () => { const { name, arg } = route(); if (name !== 'live') retu
 const catchUp = () => setTimeout(() => { if (stale && !typing()) render(); }); view.addEventListener('focusout', catchUp); document.addEventListener('gevraagd', catchUp); view.addEventListener('input', e => { if (e.target.matches('textarea')) grow(e.target); });
 
 // Navigeren. Terug brengt je naar dezelfde plek op het vorige scherm.
-const stack = [], spots = new Map(), here2 = () => location.hash.slice(1) || 'vandaag', hop = to => { stack.pop(); location.replace(`#${to}`); };
+const stack = [], spots = new Map(), here2 = () => location.hash.slice(1) || 'vandaag', hop = to => { stack.pop(); location.replace(`${location.href.split('#')[0]}#${to}`); };
 try { history.scrollRestoration = 'manual'; } catch { /* de app onthoudt de plek zelf */ }
 let tabbed = false, on = null; addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 6), { passive: true });
 function moved() {
   const to = here2(), back = stack.at(-2) === to, same = back || tabbed, { name, arg } = route(); tabbed = false; if (on != null) spots.set(on, scrollY); on = to; if (back) stack.pop(); else if (stack.at(-1) !== to) stack.push(to);
   if (!(name === 'live' && arg === 'adem')) stopBreathing(); if (!(name === 'live' && arg === 'hrv')) live.check = null; if (name === 'trends' && METRICS[arg]) x.metric = arg; if (name === 'instellingen' && arg === 'data') store.size().then(s => { x.space = s; refresh(); }); else x.file = null;
-  let drawn = false; const draw = () => { if (drawn || to !== here2()) return; drawn = true; render(); const spot = arg && $(`#${CSS.escape(arg)}`); if (spot && !back) spot.scrollIntoView({ block: 'start' }); else scrollTo(0, same ? spots.get(to) ?? 0 : 0); view.focus({ preventScroll: true }); };
-  if (document.startViewTransition && !document.hidden && !calm()) { const t = document.startViewTransition(draw); t.ready.catch(() => {}); t.finished.catch(() => {}); setTimeout(draw, 300); } else draw(); // Blijft de overgang hangen, dan tekent de app alsnog.
+  render(); const spot = arg && $(`#${CSS.escape(arg)}`); if (spot && !back) spot.scrollIntoView({ block: 'start' }); else scrollTo(0, same ? spots.get(to) ?? 0 : 0); view.focus({ preventScroll: true });
+  if (!calm()) view.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); // Bewust niet startViewTransition: daarop loopt Safari vast als je snel tikt en teruggaat.
   settle(); if (x.unfinished && name !== 'live') run(autopilot);
 }
 addEventListener('hashchange', moved);

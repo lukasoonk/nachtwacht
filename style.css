@@ -24,7 +24,7 @@ section{margin-top:2.5rem}section.group{margin-top:1rem}small{display:block;colo
 svg path{fill:none}[hidden]{display:none!important}
 
 /* ── Kop en menu ──────────────────────────────────────────────────────────── */
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.5rem;min-height:3.75rem;padding-top:env(safe-area-inset-top);view-transition-name:kop}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.5rem;min-height:3.75rem;padding-top:env(safe-area-inset-top)}
 header::before{content:"";position:absolute;z-index:-1;inset:0 0 -1.25rem;background:linear-gradient(var(--ground),var(--ground) 62%,#0000);opacity:0;transition:opacity .2s;pointer-events:none}.scrolled header::before{opacity:.97}
 #title{flex:1;font-size:min(1.375rem,6.6vw);font-weight:650;letter-spacing:-.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#title::first-letter{text-transform:uppercase}
 .icon{flex:none;display:grid;place-items:center;width:2.75rem;height:2.75rem;border:0;border-radius:50%;background:none;color:var(--ink)}.icon svg{width:1.5rem;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}.icon:active{background:var(--press)}.icon:disabled{opacity:.25}
@@ -32,7 +32,7 @@ header::before{content:"";position:absolute;z-index:-1;inset:0 0 -1.25rem;backgr
 .status{display:flex;align-items:center;gap:.4375rem;min-height:2.25rem;padding:0 .875rem;border-radius:1.25rem;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);font-size:.875rem;font-weight:500;text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
 .status{position:relative}.status::after{content:"";position:absolute;inset:-.375rem 0}.status::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:none;box-shadow:inset 0 0 0 1.5px var(--soft)}.status.call{background:var(--ink);color:var(--on);box-shadow:none;font-weight:600}.status.call::before{display:none}.status.on::before{background:var(--good);box-shadow:none}.status.busy::before{background:var(--accent);box-shadow:none;animation:pulse 1.2s infinite alternate}
 main{outline:0;padding-top:.25rem}
-nav{position:fixed;z-index:6;left:50%;bottom:calc(.75rem + env(safe-area-inset-bottom)*.7);transform:translateX(-50%);width:min(27rem,calc(100% - 1.5rem));display:grid;grid-template-columns:repeat(5,1fr);padding:.3125rem;border-radius:1.75rem;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);box-shadow:inset 0 0 0 1px var(--line),var(--shade);view-transition-name:menu}
+nav{position:fixed;z-index:6;left:50%;bottom:calc(.75rem + env(safe-area-inset-bottom)*.7);transform:translateX(-50%);width:min(27rem,calc(100% - 1.5rem));display:grid;grid-template-columns:repeat(5,1fr);padding:.3125rem;border-radius:1.75rem;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);box-shadow:inset 0 0 0 1px var(--line),var(--shade)}
 nav a{display:grid;justify-items:center;gap:.125rem;padding:.4375rem 0 .375rem;border-radius:1.4375rem;color:var(--soft);text-decoration:none;font-size:.6875rem;font-weight:500;transition:background .2s,color .2s}
 nav svg{width:1.5rem;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}nav a[aria-current]{color:var(--ink);background:var(--press)}nav a[aria-current] svg{stroke:var(--accent)}
 .first nav,.first .status:not(.on,.busy),.sleeping nav,.sleeping header{display:none}
@@ -132,6 +132,5 @@ dialog{margin:auto auto calc(.75rem + env(safe-area-inset-bottom));width:min(29r
 /* ── Beweging ─────────────────────────────────────────────────────────────── */
 .intro .hand{animation:sweep 1.5s cubic-bezier(.2,.8,.2,1)}.intro .score{animation:draw 1.3s cubic-bezier(.2,.8,.2,1)}
 @keyframes sweep{from{transform:rotate(0deg)}}@keyframes draw{from{stroke-dasharray:0 100}}@keyframes rise{from{opacity:0;translate:0 1.25rem}}@keyframes pulse{to{opacity:.35}}@keyframes turn{to{rotate:1turn}}@keyframes tap{from{transform:scale(1.15);fill-opacity:.1}}@keyframes blink{from{opacity:.15}}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}
 @media(max-width:350px){.gauge{display:none}.three a{padding-inline:.625rem}.quad b{font-size:1.125rem}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
