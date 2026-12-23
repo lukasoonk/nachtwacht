@@ -10,7 +10,7 @@ const settings = { need: 8, steps: 8000, face: 'groen', accent: null, mode: 'don
 const x = { days, date, settings, sessions: [], recovery: d => recoveryAt(days, d), plan: () => sleepPlan(days, date, 480, '07:00') };
 
 test('eigen blok: vult je getallen in en laat een tikfout staan', () => {
-  assert.match(fill('Herstel {herstel}, week {Herstel week}.', x), /^Herstel \d+%, week \d+%\.$/); assert.match(fill('{slaap}|{hrv}|{rustpols}|{belasting}|{stappen}|{bedtijd}|{wekker}|{trainingen}|{kilometers}', x), /^\d u \d\d\|\d+ ms\|\d+\|\d+(,\d)?\|[\d.]+\|\d\d:\d\d\|07:00\|\d+\|\d+,\d$/);
+  assert.match(fill('Herstel {herstel}, week {Herstel week}.', x), /^Herstel \d+%, week \d+%\.$/); assert.match(fill('{slaap}|{hrv}|{rustpols}|{belasting}|{stappen}|{bedtijd}|{wekker}|{trainingen}|{kilometers}', x), /^\d u \d\d\|\d+ ms\|\d+\|\d+(,\d)?\|[\d.]+\|\d\d:\d\d\|07:00\|\d+\|0$/);
   assert.equal(fill('Nog {dagen:2026-12-31} dagen', x), 'Nog 11 dagen'); assert.equal(fill('{slapp} {herstel jaar} {} {constructor} {toString week}', x), '{slapp} {herstel jaar} {} {constructor} {toString week}');
   assert.equal(fill('{hrv} {herstel} {slaap}', { ...x, days: new Map(), recovery: () => ({ score: null }) }), '– – –'); assert.doesNotMatch(block({ naam: '<img onerror=1>', tekst: '<b>{hrv}</b>' }, x), /<img|<b>/);
 });

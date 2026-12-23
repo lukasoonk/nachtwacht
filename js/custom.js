@@ -10,7 +10,7 @@ const DAILY = {
   hrv: [x => day(x)?.sleep?.hrv, 'hrv', round(' ms')], rustpols: [x => day(x)?.sleep?.rhr, 'rhr', round('')], stappen: [x => day(x)?.steps, 'stappen', big],
 };
 const OTHER = {
-  trainingen: x => week(x).workouts.length, kilometers: x => num((week(x).workouts.reduce((a, w) => a + (x.sessions.find(s => s.id === w.id)?.dist ?? 0), 0) / 1000).toFixed(1)),
+  trainingen: x => week(x).workouts.length, kilometers(x) { const m = week(x).workouts.reduce((a, w) => a + (x.sessions.find(s => s.id === w.id)?.dist ?? 0), 0); return m ? num((m / 1000).toFixed(1)) : '0'; },
   bedtijd: x => { const b = x.plan().bed; return b == null ? null : I.hhmm(b); }, wekker: x => { const n = I.nextAlarm(x.settings.alarm); return n ? time(n) : null; },
 };
 const WORDS = [['herstel', 'Herstel'], ['slaap', 'Slaap'], ['belasting', 'Belasting'], ['hrv', 'HRV'], ['rustpols', 'Rustpols'], ['stappen', 'Stappen'], ['herstel week', 'Herstel, week'], ['slaap week', 'Slaap, week'], ['stappen week', 'Stappen, week'], ['trainingen', 'Trainingen, week'], ['kilometers', 'Kilometers, week'], ['bedtijd', 'Bedtijd'], ['wekker', 'Wekker']];

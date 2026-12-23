@@ -337,9 +337,10 @@ async function start() {
   setInterval(() => { if (live.training) T.tick(x); }, 500); let beat = Date.now(); setInterval(() => { const gap = Date.now() - beat; beat = Date.now(); if (gap > 15000) run(resume); else settle(); }, 5000);
   setInterval(() => { newDay(); run(autopilot); if (route().name === 'vandaag' && !job.pull && !typing()) refresh(); }, 60e3); for (const t of ['pageshow', 'focus']) addEventListener(t, () => run(resume)); document.addEventListener('visibilitychange', () => { if (document.hidden) { T.persist(); settle(); } else run(resume); });
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', dress); navigator.storage?.persist?.().catch?.(() => {}); T.resume(x);
-  if (demo) { await band.connect(); return; }
+  if (demo) { await band.connect(); renew(); return; }
   await migrate(); if (read(KEY.todo) != null) await digest(true).catch(console.warn); await tidy().catch(console.warn);
   if (band.start) await band.start(); else band.wanted = true; run(autopilot);
-  if (!native) { worker(); const look = () => check().then(f => { if (f && !x.fresh) { x.fresh = true; refresh(); } }, () => {}); setTimeout(look, 4000); setInterval(look, 3600e3); }
+  if (!native) { worker(); renew(); }
 }
+function renew() { if (isNative) return; const look = () => check().then(f => { if (f && !x.fresh) { x.fresh = true; refresh(); } }, () => {}); setTimeout(look, 3000); setInterval(look, 3600e3); } // Staat er iets nieuws op de website, dan zegt de app het.
 await start();
