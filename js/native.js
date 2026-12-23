@@ -43,7 +43,7 @@ export class NativeBand extends EventTarget {
   async take() {
     let total = 0;
     for (;;) {
-      const names = (await this.ask('pending')).slice(0, 40); if (!names.length) return total;
+      const names = (await this.ask('pending')).slice(0, 8); if (!names.length) return total; // Een paar uur per keer, dan blijft het scherm soepel.
       const samples = [], raw = [];
       for (const buf of await Promise.all(names.map(n => this.read(n)))) for (const f of unpack(buf)) { const h = parseHistory(f); if (h) samples.push(h); if (!h || h.guess) raw.push(f); }
       await this.store.saveBatch(names[0], samples, raw);

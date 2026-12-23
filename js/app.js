@@ -169,7 +169,10 @@ async function autopilot() {
   // De eerste keer kies je zelf waar je metingen terechtkomen; daarna gaat het vanzelf.
   if ((x.days.size || read(KEY.begun)) && !L.busy() && route().name !== 'live' && (x.unfinished || Date.now() - x.lastSync > 15 * 60e3)) await sync(true);
 }
-async function collect() { let any = false; const on = e => { noteNew(e); any = true; }; band.addEventListener('progress', on); try { await band.absorb(); } finally { band.removeEventListener('progress', on); if (any) await digest(true); } }
+async function collect() { // De iPhone-app heeft op de achtergrond opgehaald. Is er nog niets te zien, laat dan weten dat er gerekend wordt.
+  let any = false; const first = !x.days.size, on = e => { noteNew(e); if (first && !job.calc) { job.calc = { text: 'Berekenen', part: null, quiet: false, calc: true }; refresh(); } any = true; };
+  band.addEventListener('progress', on); try { await band.absorb(); } finally { band.removeEventListener('progress', on); if (any) await digest(!first); }
+}
 async function connect(choose = false) {
   if (x.connecting) return; if (!band.bt) throw new Error('Deze browser heeft geen Bluetooth.'); if (choose) band.disconnect();
   const opening = band.connect({ choose }); x.connecting = true; render(); // Het keuzevenster mag alleen direct op een tik open.

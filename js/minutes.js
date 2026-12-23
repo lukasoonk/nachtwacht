@@ -44,7 +44,9 @@ function breaths(samples) {
       const x = [], a = beats[0][0], b = beats.at(-1)[0]; let k = 0;
       for (let s = a; s < b; s += 0.5) { while (beats[k + 1][0] < s) k++; const [p, q] = [beats[k], beats[k + 1]]; x.push(p[1] + (q[1] - p[1]) * (s - p[0]) / (q[0] - p[0] || 1)); }
       const flat = x.map((v, i) => { const w = x.slice(Math.max(0, i - 8), i + 9); return v - mean(w); }), pw = [];
-      for (let f = 9; f <= 24; f += 0.25) { let re = 0, im = 0; const w = 2 * Math.PI * f / 60 * 0.5; for (let i = 0; i < flat.length; i++) { re += flat[i] * Math.cos(w * i); im += flat[i] * Math.sin(w * i); } pw.push([f, re * re + im * im]); }
+      for (let f = 9; f <= 24; f += 0.25) { // Eén wijzer die per halve seconde een stukje verder draait: veel sneller dan steeds sinus en cosinus uitrekenen.
+        const w = Math.PI * f / 60, cs = Math.cos(w), sn = Math.sin(w); let re = 0, im = 0, c = 1, s = 0; for (const v of flat) { re += v * c; im += v * s; const next = c * cs - s * sn; s = s * cs + c * sn; c = next; } pw.push([f, re * re + im * im]);
+      }
       const top = pw.reduce((p, q) => q[1] > p[1] ? q : p);
       out.set(from, top[1] > 7 * mean(pw.map(p => p[1])) && top[0] > 9 && top[0] < 24 ? top[0] : 0.1);
     }
