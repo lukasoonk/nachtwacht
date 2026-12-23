@@ -1,5 +1,5 @@
 name: iPhone-app
-on: { push: { branches: [main], paths: [ios/**, js/**, index.html, style.css, .github/workflows/ios.yml] }, workflow_dispatch: {} }
+on: { push: { branches: [main], paths: [ios/**, js/**, index.html, style.css, aanpassen.js, .github/workflows/ios.yml] }, workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   ipa:

@@ -26,6 +26,9 @@ export default {
   // Kleur van de wijzer, het actieve menu en je belasting.
   accent: '#dcc08a',
 
+  // 'donker', 'licht' of 'auto'. Auto volgt de telefoon.
+  scherm: 'donker',
+
   // Doelen bij het eerste gebruik.
   slaapdoel: 8, // uren
   stappendoel: 8000,
@@ -33,6 +36,14 @@ export default {
   // De blokken op Vandaag, in deze volgorde. Haal er een weg om hem te verbergen.
   // Kiezen uit: 'inzicht', 'lichaam', 'vannacht', 'spanning', 'dagboek', 'week'
   kaarten: ['inzicht', 'lichaam', 'vannacht', 'spanning', 'dagboek', 'week'],
+
+  // Eigen blokken op Vandaag. Ze staan onderaan, tenzij je de korte naam hierboven bij kaarten zet.
+  // Woorden tussen { } vult de app in met de getallen van wie hem opent:
+  // {herstel} {slaap} {belasting} {hrv} {rustpols} {stappen} {trainingen} {kilometers} {bedtijd} {wekker}
+  // {slaap week} geeft het gemiddelde van zeven dagen, {dagen:2027-04-11} de dagen tot een datum.
+  blokken: {
+    // marathon: { naam: 'Op weg naar Rotterdam', tekst: 'Nog {dagen:2027-04-11} dagen. Deze week {kilometers} km gelopen.' },
+  },
 
   // Labels voor het dagboek. Links een korte naam zonder spaties, rechts wat je ziet.
   labels: {

@@ -3,7 +3,7 @@
 import { maxHr, trimpOf, toScore, zoneOf, burn, ZONES } from './metrics.js';
 import { live, ZONE_NAMES, $, put, wave } from './live.js';
 import { beep } from './device.js';
-import { cfg, sportsOf, esc } from './config.js';
+import { cfg, sportsOf, plansOf, esc } from './config.js';
 import * as G from './gps.js';
 import { figure, facts, pick, num, dur, day } from './ui.js';
 const now = () => Date.now() / 1000; let key, watch = null, kept = 0;
@@ -31,7 +31,7 @@ export function lifts(sessions) {
   return m;
 }
 const planLine = p => `${p.opwarmen ? `${G.mmss(p.opwarmen)} opwarmen, ` : ''}${p.rondes} × ${G.mmss(p.werk)} werk${p.rust ? ` en ${G.mmss(p.rust)} rust` : ''}`;
-export const plans = x => [...cfg.intervallen, ...(x.settings.plans ?? [])];
+export const plans = x => plansOf(x.settings);
 const past = (x, sport) => x.sessions.filter(s => s.type === sport && s.route?.length > 10).sort((a, b) => b.start - a.start).slice(0, 8);
 
 export function setupView(x) {

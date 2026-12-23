@@ -16,6 +16,7 @@ import { check, worker } from './update.js';
 import { weekCard } from './report.js';
 import { touch, plots, grade } from './charts.js';
 import { gpx } from './gps.js';
+import { blockForm, blockSetup, configFile } from './custom.js';
 import { ask, toast, field, pick, act, time, midnight } from './ui.js';
 
 const { live } = L, $ = s => document.querySelector(s), view = $('#view'), root = document.documentElement;
@@ -28,7 +29,7 @@ const seconds = () => Date.now() / 1000, pause = (ms = 0) => new Promise(ok => s
 // ── Instellingen ────────────────────────────────────────────────────────────
 // Alleen wat je zelf verandert wordt bewaard. Wijzigt de standaard in aanpassen.js, dan krijgt iedereen die dus mee.
 const settings = {};
-const defaults = () => ({ age: 30, maxHr: null, need: cfg.slaapdoel, steps: cfg.stappendoel, sex: '', weight: demo ? 76 : null, height: demo ? 181 : null, face: cfg.wijzerplaat, mode: 'donker', big: false, sound: true, cards: null, tags: [], sports: [], lifts: [], plans: [], zones: null, keep: 90, nightWindow: 30, nightSound: true, welcomed: false, backupAt: 0,
+const defaults = () => ({ age: 30, maxHr: null, need: cfg.slaapdoel, steps: cfg.stappendoel, sex: '', weight: demo ? 76 : null, height: demo ? 181 : null, face: cfg.wijzerplaat, accent: null, mode: cfg.scherm, big: false, sound: true, cards: null, blocks: [], tags: [], sports: [], lifts: [], plans: [], zones: null, keep: 90, nightWindow: 30, nightSound: true, welcomed: false, backupAt: 0,
   alarm: { on: false, time: '07:00', weekend: null, window: 0, days: [1, 2, 3, 4, 5] }, notify: { expiry: false, battery: false, morning: false, morningAt: '08:00', bed: false } });
 function adopt(own = {}) {
   const d = defaults(); Object.assign(settings, d, own, { alarm: { ...d.alarm, ...own.alarm }, notify: { ...d.notify, ...own.notify } });
@@ -39,7 +40,7 @@ const colors = hex => Object.entries(shades(hex));
 function dress() {
   const light = settings.mode === 'licht' || settings.mode === 'auto' && matchMedia('(prefers-color-scheme: light)').matches;
   for (const [k, v] of colors(/^#/.test(settings.face) ? settings.face : cfg.wijzerplaten[settings.face].kleur)) root.style.setProperty(k, v);
-  for (const [k, v] of Object.entries(accents(cfg.accent, light))) root.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(accents(settings.accent ?? cfg.accent, light))) root.style.setProperty(k, v);
   root.dataset.mode = light ? 'licht' : 'donker'; root.classList.toggle('big', settings.big); $('meta[name=theme-color]').content = light ? '#f1f4f2' : '#0b100f'; write('nachtwacht-stand', light ? 'licht' : 'donker');
 }
 
@@ -252,6 +253,12 @@ const actions = {
   async wipe() { if (!(await ask({ title: 'Alles verwijderen?', text: 'Je metingen, trainingen en dagboek op dit toestel verdwijnen. Dit kan niet ongedaan worden gemaakt.', ok: 'Verwijderen', danger: true }))) return; await store.clear(); for (const m of [x.days, x.notes, x.edits, cache]) m.clear(); x.sessions = []; x.checks = []; for (const k of [KEY.todo, KEY.synced, KEY.begun]) write(k, null); location.hash = 'vandaag'; render(); toast('Alles is verwijderd.'); },
   addTag: () => addTo('tags', 'Eigen label', 'Naam'), addSport: () => addTo('sports', 'Eigen sport', 'Naam'), addLift: () => addTo('lifts', 'Nieuwe oefening', 'Naam'), async addPlan() { await addPlan(); render(); },
   dropTag: i => dropFrom('tags', i), dropSport: i => dropFrom('sports', i), dropLift: i => dropFrom('lifts', i), dropPlan: i => dropFrom('plans', i), resetZones() { settings.zones = null; save(); render(); recalc(); }, weekend() { settings.alarm.weekend = '09:00'; save(); render(); return pushPlan(); },
+  async editBlock(id) {
+    const old = settings.blocks.find(b => b.id === id), v = await ask({ title: old ? 'Blok aanpassen' : 'Eigen blok', ok: 'Bewaren', fields: blockForm(old), setup: d => blockSetup(d, x) });
+    if (!v) return; const b = { id: old?.id ?? `eigen-${Date.now().toString(36)}`, naam: v.naam.trim(), tekst: v.tekst.trim() }; if (!v.weg && !(b.naam && b.tekst)) return toast('Vul een titel en een tekst in.');
+    settings.blocks = v.weg ? settings.blocks.filter(q => q.id !== id) : old ? settings.blocks.map(q => q.id === id ? b : q) : [...settings.blocks, b]; save(); render(); toast(v.weg ? 'Blok verwijderd.' : old ? 'Blok aangepast.' : 'Je blok staat onderaan bij Vandaag.');
+  },
+  async copyConfig() { await copy(await configFile(settings), 'Gekopieerd. Open nu het bestand op GitHub en plak het daar.'); }, resetAccent() { settings.accent = null; save(); dress(); render(); },
   async confirmSport(start) { const w = workout(start); if (w) { await putSession({ id: `t${w.start}`, type: w.guess, start: w.start, end: w.end, auto: true }); render(); } },
   async editSleep() {
     const s = x.days.get(dayKey(x.date))?.sleep, v = await ask({ title: s ? 'Tijden aanpassen' : 'Nacht invullen', ok: 'Bewaren', fields: `<label class="row"><span>In slaap</span><input type="time" name="a" value="${s ? time(s.start) : '23:00'}" required></label><label class="row"><span>Wakker</span><input type="time" name="b" value="${s ? time(s.end) : '07:00'}" required></label>${s ? '<label class="row"><span>Ik sliep deze nacht niet</span><input class="switch" type="checkbox" role="switch" name="no"></label>' : ''}` });
@@ -297,7 +304,7 @@ async function set(path, value, el) {
   if (a === 't') { if (value === 'nieuw') { value = b === 'plan' ? (await addPlan() ? T.plans(x).length - 1 : '') : await addTo('lifts', 'Nieuwe oefening', 'Naam'); } T.setup[b] = value; if (b === 'sport') T.setup.ghost = ''; return render(); }
   if (a === 'card') { settings.cards = cardsOf(settings).map(c => c.id === b ? { ...c, on: value } : c); save(); return; }
   if (value === true && band.notify && (a === 'notify' || path === 'alarm.on') && !(await band.notify()) && a === 'notify') { el.checked = false; return toast('Sta meldingen toe bij Instellingen > Apps > Nachtwacht.'); }
-  if (b) settings[a][b] = value === '' ? null : value; else settings[a] = value; save(); if (['face', 'big'].includes(path)) dress(); if (el.matches('select, [type=checkbox]')) el.blur(); refresh(); if (PROFILE.includes(path)) recalc(); if (a === 'alarm' || a === 'notify' || path === 'need') await pushPlan();
+  if (b) settings[a][b] = value === '' ? null : value; else settings[a] = value; save(); if (['face', 'big', 'accent'].includes(path)) dress(); if (el.matches('select, [type=checkbox]')) el.blur(); refresh(); if (PROFILE.includes(path)) recalc(); if (a === 'alarm' || a === 'notify' || path === 'need') await pushPlan();
 }
 document.addEventListener('change', e => run(async () => {
   const el = e.target, d = el.dataset; if (el.closest('dialog')) return; if (el.id === 'restore') return el.files[0] && restore(el.files[0]); if ('note' in d) return note({ text: el.value.trim() });

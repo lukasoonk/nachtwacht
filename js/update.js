@@ -1,6 +1,6 @@
 // Nieuwe versies. Alle bestanden worden samen opgehaald en pas dan in gebruik genomen, zodat oud en nieuw nooit mengen.
 export const FILES = ['./', 'style.css', 'aanpassen.js', 'icon.svg', 'manifest.webmanifest',
-  ...['app', 'band', 'charts', 'config', 'device', 'gps', 'insight', 'live', 'metrics', 'minutes', 'model', 'native', 'night', 'protocol', 'report', 'settings', 'setup', 'sim', 'sleep', 'store', 'training', 'ui', 'update', 'views'].map(f => `js/${f}.js`)];
+  ...['app', 'band', 'charts', 'config', 'custom', 'device', 'gps', 'insight', 'live', 'metrics', 'minutes', 'model', 'native', 'night', 'protocol', 'report', 'settings', 'setup', 'sim', 'sleep', 'store', 'training', 'ui', 'update', 'views'].map(f => `js/${f}.js`)];
 const root = new URL('../', import.meta.url).href, META = 'nachtwacht-meta', POINT = root + 'huidig';
 async function load(cache) {
   const got = await Promise.all(FILES.map(async f => { const r = await fetch(new URL(f, root), { cache }); if (!r.ok) throw new Error(`${f}: ${r.status}`); return [f, r.clone(), await r.arrayBuffer()]; }));

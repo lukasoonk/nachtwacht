@@ -20,9 +20,9 @@ export const go = (href, title, text = '', value = '') => `<a class="go" href="#
 let timer;
 export function toast(text, ms = 4500) { const t = document.querySelector('#toast'); t.textContent = text; clearTimeout(timer); timer = setTimeout(() => { t.textContent = ''; }, ms); }
 // Een vraag in de app zelf: vensters van de browser werken niet overal. Geeft null bij annuleren, anders de ingevulde waarden.
-export function ask({ title, text = '', ok = 'Doorgaan', fields = '', danger = false, cancel = 'Annuleren' }) {
+export function ask({ title, text = '', ok = 'Doorgaan', fields = '', danger = false, cancel = 'Annuleren', setup }) {
   const d = document.createElement('dialog'); d.setAttribute('aria-label', title); d.innerHTML = `<form method="dialog"><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}${fields}<div class="pair"><button class="act quiet" type="button" data-no>${cancel}</button><button class="act ${danger ? 'danger' : ''}" type="submit">${ok}</button></div></form>`;
-  document.body.append(d); d.showModal();
+  document.body.append(d); setup?.(d); d.showModal();
   return new Promise(done => {
     const end = v => { d.remove(); done(v); document.dispatchEvent(new Event('gevraagd')); };
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-no]')) end(null); }); d.addEventListener('cancel', () => end(null));

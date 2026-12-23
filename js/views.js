@@ -3,7 +3,8 @@
 import { dial, heart, hypno, subdial, ring, gauge, bar, stressBars, trend, weekRows, calendar, spark, grade, PHASE } from './charts.js';
 import { dayKey, maxHr, NEED_NIGHTS, ZONES } from './metrics.js';
 import * as I from './insight.js';
-import { cfg, esc, labelsOf, sportsOf, cardsOf } from './config.js';
+import { cfg, esc, labelsOf, sportsOf, cardsOf, blocksOf } from './config.js';
+import { block } from './custom.js';
 import { num, big, time, day, dur, clock, midnight, ago, figure, facts, act, field, pick, toggle, go } from './ui.js';
 import { lifts, oneRm } from './training.js';
 import { start } from './setup.js';
@@ -106,7 +107,7 @@ const views = {
       <div class="dial">${dial({ ...d, now: isToday(x) ? Date.now() / 1000 : null, score: r.score })}<div class="centre">${r.score != null ? figure(r.score, 'herstel') : figure(s ? `${r.nights + 1}<i>/${NEED_NIGHTS + 1}</i>` : '–', s ? 'nachten' : 'herstel')}</div></div>
       <div class="three${hasSteps ? '' : ' two'}">${cell('slaap', 'Slaap', s ? clock(s.asleep) : '–', s ? s.asleep / need(x) : 0, `doel ${clock(need(x))}`)}${cell('inspanning', 'Belasting', d?.worn ? num(d.score) : '–', d?.worn ? d.score / 21 : 0, goal ? `doel ${Math.round(goal.lo)}–${Math.round(goal.hi)}` : 'tot 21', goal && [goal.lo / 21, goal.hi / 21])}${hasSteps ? cell('trends/stappen', 'Stappen', d?.steps != null ? big(d.steps) : '–', d?.steps != null ? d.steps / steps : 0, `doel ${big(steps)}`) : ''}</div>
       <h1>${title}</h1><p class="lead">${text}</p>${r.why ? why(r) : ''}${isToday(x) && !x.busy && !x.demo && !stale(x) ? updated(x) : ''}
-      ${cardsOf(x.settings).filter(c => c.on).map(c => cards[c.id](x)).join('')}<p class="aside mid"><a href="#instellingen/vandaag">Dit scherm aanpassen</a></p>`;
+      ${cardsOf(x.settings).filter(c => c.on).map(c => cards[c.id]?.(x) ?? block(blocksOf(x.settings)[c.id], x)).join('')}<p class="aside mid"><a href="#instellingen/vandaag">Dit scherm aanpassen</a></p>`;
   },
 
   slaap(x) {
