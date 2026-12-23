@@ -36,7 +36,7 @@ python -m http.server 8471
 node --test
 ```
 
-Open dan `http://localhost:8471/?voorbeeld`. Dat toont een verzonnen persoon met zestig dagen aan metingen en een nagebootste band.
+Open dan `http://localhost:8471/?voorbeeld`. Dat toont een verzonnen persoon met vijf maanden aan metingen en een nagebootste band.
 
 | Wil je dit veranderen | Kijk in |
 | --- | --- |
