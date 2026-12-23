@@ -49,11 +49,11 @@ export function loadRatio(days, date) {
   if (all.length < 14 || week.length < 4) return null;
   return { week: +mean(week).toFixed(1), month: +mean(all).toFixed(1), ratio: +(mean(week) / Math.max(mean(all), 0.5)).toFixed(2) };
 }
-// Conditie bouwt langzaam op (42 dagen), vermoeidheid snel (7 dagen). Vorm is het verschil.
+// Conditie bouwt langzaam op (42 dagen), vermoeidheid snel (7 dagen). Vorm is het verschil. Begint bij je gemiddelde van de eerste twee weken; daarvoor zeggen de getallen nog niets.
 export function form(days, date, n = 90) {
-  let fit = null, tired = null; const out = [], look = 42;
-  for (const d of range(days, date, n + look)) { const t = d?.trimp ?? (d?.score != null ? -120 * Math.log(1 - Math.min(20.9, d.score) / 21) : null); if (t != null) { fit = fit == null ? t : fit + (t - fit) / 42; tired = tired == null ? t : tired + (t - tired) / 7; } else if (fit != null) { fit -= fit / 42; tired -= tired / 7; } out.push(fit == null ? null : { fit: Math.round(fit), tired: Math.round(tired), form: Math.round(fit - tired) }); }
-  return out.slice(-n);
+  const load = range(days, date, n + 90).map(d => d?.trimp ?? (d?.score != null ? -120 * Math.log(1 - Math.min(20.9, d.score) / 21) : null)), first = some(load).slice(0, 14);
+  let fit = first.length ? mean(first) : 0, tired = fit, seen = 0;
+  return load.map(t => { if (t != null) seen++; if (seen) { fit += ((t ?? 0) - fit) / 42; tired += ((t ?? 0) - tired) / 7; } return seen < 14 ? null : { fit: Math.round(fit), tired: Math.round(tired), form: Math.round(fit - tired) }; }).slice(-n);
 }
 // Uth e.a.: 15,3 × maximale hartslag / rusthartslag.
 export function fitness(days, date, max) { const r = some(nights(days, date, 14).map(s => s.rhr)); return r.length < 4 ? null : Math.round(15.3 * max / median(r)); }

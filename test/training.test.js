@@ -2,8 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/gps.js';
 import { phaseOf, oneRm, lifts } from '../js/training.js';
+import { live, hint, restart, onBeat } from '../js/live.js';
 const fix = (s, m, more = {}) => ({ timestamp: Date.now() - 6e5 + s * 1000, coords: { latitude: 52 + m / 111195, longitude: 5, accuracy: 5, altitude: 3, ...more } });
 
+test('live: eerst even wachten, dan pas vragen of je de band om hebt', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 }); restart(); assert.equal(hint(), 'Even wachten'); t.mock.timers.tick(9000); assert.equal(hint(), 'Doe je band om'); const beat = (hr, worn, rr) => onBeat({}, { hr, worn, rr });
+  beat(61, true, [980]); assert.equal(hint(), null); beat(0, true, []); assert.equal(hint(), 'Doe je band om'); beat(70, false, []); assert.equal(hint(), 'Doe je band om'); beat(142, null, [420]); assert.equal(hint(), null);
+  restart(); assert.equal(live.hr, null, 'een oude hartslag blijft niet staan'); assert.deepEqual(live.rr, []);
+});
 test('route: telt echte meters en negeert sprongen, stilstaan en slechte ontvangst', () => {
   const p = []; let d = 0; for (let s = 0; s <= 600; s += 5) d += G.add(p, fix(s, s * 3)) ?? 0; assert.ok(Math.abs(d - 1800) < 20, String(d)); assert.ok(Math.abs(G.total(p) - d) < 5); const n = p.length;
   assert.equal(G.add(p, fix(605, 1801)), null); assert.equal(G.add(p, fix(610, 9000)), null); assert.equal(G.add(p, fix(615, 1845, { accuracy: 80 })), null); assert.equal(p.length, n); assert.equal(G.add(p, fix(700, 2600), true), 0); assert.ok(Math.abs(G.total(p) - d) < 5, 'sprong na een pauze telt niet');

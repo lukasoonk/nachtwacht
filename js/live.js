@@ -19,7 +19,9 @@ export function onBeat(x, l) {
   if (c && live.hr) { c.rr.push(...l.rr); c.hrs.push(live.hr); }
   return dt;
 }
-const hint = () => live.worn === false || !live.hr ? 'Doe je band om' : null;
+// Begint opnieuw te luisteren: wat je hartslag daarnet was, geldt niet meer.
+export function restart() { live.last = now(); live.hr = live.worn = null; live.rr = []; }
+export const hint = () => live.hr && live.worn !== false ? null : live.hr == null && now() - live.last < 8 ? 'Even wachten' : 'Doe je band om';
 export function paint(x) {
   if (!$('#hr')) return; const off = !live.hr, max = maxHr(x.settings), pct = Math.round(100 * live.hr / max), z = off ? -1 : zoneOf(live.hr, max, x.settings.zones ?? undefined);
   put('#hr', off ? '–' : live.hr); put('#mood', hint() ?? (z < 0 ? 'In rust' : `Zone ${z + 1}, ${ZONE_NAMES[z].toLowerCase()}`)); put('#pct', off ? '–' : `${pct}%`);

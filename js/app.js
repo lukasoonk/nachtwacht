@@ -51,6 +51,7 @@ const x = {
   get band() { return band; }, get busy() { return (job.pull ?? job.calc)?.text ?? ''; }, get progress() { const j = job.pull ?? job.calc; return j && !j.quiet ? j : null; },
   get lastSync() { return Math.max(read(KEY.synced) || 0, (band.state.log?.[0]?.t ?? 0) * 1000); }, get backupDue() { return !demo && I.backupDue(x.days.size, settings); },
   recovery(d) { const k = dayKey(d); if (!cache.has(k)) cache.set(k, I.recoveryAt(x.days, d, settings.need * 60)); return cache.get(k); },
+  form(d) { if (!cache.has('vorm')) cache.set('vorm', I.form(x.days, midnight(), 760)); const f = cache.get('vorm'); return f[f.length - 1 - Math.round((midnight() - d) / 864e5)] ?? null; }, // In één keer voor twee jaar, want elke dag telt de dagen ervoor mee.
   coach() { const labels = Object.fromEntries(Object.entries(labelsOf(settings)).map(([k, v]) => [k, esc(v)])); return I.coach({ days: x.days, notes: x.notes, date: x.date, need: settings.need * 60, labels, plan: +x.date === +midnight() ? x.plan() : null, steps: settings.steps }); },
   plan() { const at = I.nextAlarm(settings.alarm), soon = at && at - seconds() < 36 * 3600; return I.sleepPlan(x.days, new Date().getHours() < 5 ? I.addDays(midnight(), -1) : midnight(), settings.need * 60, soon ? I.wakeTime(settings.alarm, new Date(at * 1000)) : null); }, // Na middernacht hoort de nacht nog bij gisteren.
   rest: () => I.range(x.days, midnight(), 7).findLast(d => d?.sleep?.rhr)?.sleep.rhr ?? 60,
@@ -146,7 +147,7 @@ async function settle() {
   if (wants && job.pull && band.pause) return void band.pause().catch(console.warn); // Zelf meten gaat voor; het ophalen gaat straks verder waar het was.
   const want = wants && !!band.state.connected && !job.pull;
   awake(!document.hidden && !!(want || live.night || live.training || job.pull && !job.pull.quiet));
-  if (want === liveOn) return; liveOn = want; if (!band.state.connected) return; live.last = seconds();
+  if (want === liveOn) return; liveOn = want; L.restart(); if (!band.state.connected) return; if (want) setTimeout(repaint, 8500);
   try { await band.live(want); } catch (e) { liveOn = !want; console.warn(e); }
 }
 // Zet de volgende wektijd op de band. In de iPhone-app doet de app dat, samen met de meldingen.
@@ -339,6 +340,9 @@ async function start() {
   if (env.ios && env.installed && !band.bt) setTimeout(() => { location.href = bluefyLink(); }, 400); // Geopend via het icoon op het beginscherm: door naar Bluefy.
   setInterval(() => { if (live.training) T.tick(x); }, 500); let beat = Date.now(); setInterval(() => { const gap = Date.now() - beat; beat = Date.now(); if (gap > 15000) run(resume); else settle(); }, 5000);
   setInterval(() => { newDay(); run(autopilot); if (route().name === 'vandaag' && !job.pull && !typing()) refresh(); }, 60e3); for (const t of ['pageshow', 'focus']) addEventListener(t, () => run(resume)); document.addEventListener('visibilitychange', () => { if (document.hidden) { T.persist(); settle(); } else run(resume); });
+  let wide = innerWidth; addEventListener('resize', () => { // Telefoon gedraaid: houd de gekozen dag in beeld.
+    if (innerWidth === wide) return; wide = innerWidth; const bar = view.querySelector('.strip'), cur = bar?.querySelector('[aria-current]'); if (cur) bar.scrollLeft = cur.offsetLeft - bar.offsetLeft - bar.clientWidth + cur.offsetWidth + 20; repaint();
+  });
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', dress); navigator.storage?.persist?.().catch?.(() => {}); T.resume(x);
   if (demo) { await band.connect(); renew(); return; }
   // Eerst het scherm laten zien, dan pas zwaar rekenen: op een iPhone blijft het anders leeg tot alles klaar is. Op de achtergrond wordt niet getekend.

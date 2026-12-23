@@ -1,7 +1,7 @@
 // Een training volgen: zones, intervallen, route, rondes en gewichten. De band slaat je hartslag zelf ook op,
 // dus ook als dit scherm dichtgaat ben je alleen de route en de tussentijden kwijt.
 import { maxHr, trimpOf, toScore, zoneOf, burn, ZONES } from './metrics.js';
-import { live, ZONE_NAMES, $, put, wave } from './live.js';
+import { live, hint, ZONE_NAMES, $, put, wave } from './live.js';
 import { beep } from './device.js';
 import { cfg, sportsOf, plansOf, esc } from './config.js';
 import * as G from './gps.js';
@@ -94,7 +94,7 @@ export function tick(x) { // Elke seconde: klok, wissels en rusttijd.
     if (p.left <= 3.2 && p.left > 0.2 && Math.ceil(p.left) !== t.count && !t.pausedAt) { t.count = Math.ceil(p.left); beep(740, 0.08); } put('#pleft', p.kind === 'klaar' ? '✓' : G.mmss(Math.ceil(p.left))); put('#pname', p.kind === 'klaar' ? 'Klaar, loop rustig uit' : p.round ? `${p.name}, ronde ${p.round} van ${t.plan.rondes}` : p.name); const n = $('.now'); if (n) n.dataset.phase = p.kind;
   }
   if (t.restAt) { const left = t.restAt - now(); if (left <= 0) { t.restAt = null; x.band.buzz(2)?.catch?.(() => {}); beep(1046, 0.4); put('#rest', 'Rust voorbij, volgende set'); } else put('#rest', `Rust nog ${G.mmss(left)}`); }
-  put('#hr', live.hr || '–'); put('#mood', t.pausedAt ? 'Gepauzeerd' : !live.hr ? (x.band.state.connected ? 'Doe je band om' : 'Verbinden met je band') : z < 0 ? 'Onder de zones' : `Zone ${z + 1}, ${ZONE_NAMES[z].toLowerCase()}`);
+  put('#hr', live.hr || '–'); put('#mood', t.pausedAt ? 'Gepauzeerd' : !live.hr ? (x.band.state.connected ? hint() : 'Verbinden met je band') : z < 0 ? 'Onder de zones' : `Zone ${z + 1}, ${ZONE_NAMES[z].toLowerCase()}`);
   document.querySelectorAll('.zonebar i').forEach((e, i) => e.classList.toggle('on', i === z)); put('#clock', G.mmss(s)); put('#load', num(toScore(t.trimp))); put('#kcal', x.settings.weight ? Math.round(t.kcal) : '–'); put('#peak', t.peak || '–');
   if (t.route) { const q = G.pace(t.route); put('#dist', G.km(t.dist)); put('#pace', q ? t.type === 'fietsen' ? G.kmh(q) : G.mmss(q) : '–'); if (t.ghost && t.route.length) { const d = t.dist - G.distAt(t.ghost, s); put('#ghost', Math.abs(d) < 5 ? 'Je loopt gelijk op' : `${Math.abs(Math.round(d))} meter ${d > 0 ? 'voor' : 'achter'} op jezelf`); } }
   wave($('#wave'), live.line, 299, 4);

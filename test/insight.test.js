@@ -29,6 +29,12 @@ test('overige inzichten blijven binnen redelijke grenzen', () => {
   assert.equal(I.target(null), null); assert.ok(I.target(90).lo > I.target(20).hi); assert.equal(I.loadRatio(new Map(), end), null); const l = I.loadRatio(days, end); assert.ok(l.ratio > 0.5 && l.ratio < 1.6); const f = I.fitness(days, end, 187); assert.ok(f > 45 && f < 70); assert.ok(I.form(days, end, 30).at(-1).fit > 0);
   const w = I.week(days, end, 480); assert.equal(w.scores.length, 7); assert.equal(w.nights, 7); assert.equal(I.week(new Map(), end, 480).now.herstel, null);
 });
+test('conditie en vorm: pas na twee weken, en dan logisch', () => {
+  const made = (n, load) => new Map(Array.from({ length: n }, (_, i) => { const d = dayKey(I.addDays(end, i - n + 1)); return [d, { day: d, worn: true, trimp: load(i) }]; })), last = d => I.form(d, end, 60).at(-1);
+  for (const n of [0, 1, 4, 13]) assert.equal(last(made(n, () => 99)), null, `${n} dagen`); assert.deepEqual(last(made(14, () => 99)), { fit: 99, tired: 99, form: 0 });
+  const hard = last(made(40, i => i < 33 ? 60 : 150)), easy = last(made(40, i => i < 33 ? 60 : 10)); assert.ok(hard.form < -15 && hard.fit > 60, JSON.stringify(hard)); assert.ok(easy.form > 10 && easy.fit < 60, JSON.stringify(easy));
+  const f = I.form(made(20, () => 50), end, 60); assert.equal(f.length, 60); assert.equal(f.filter(Boolean).length, 7, 'de eerste dertien dagen blijven leeg'); for (const ago of [0, 5, 20]) assert.ok(Math.abs(I.form(days, end, 60).at(-1 - ago).form - I.form(days, I.addDays(end, -ago), 1)[0].form) <= 1, 'overal hetzelfde getal');
+});
 test('samenhang is hoog als je hartslag je adem volgt en laag bij ruis', () => {
   const beats = f => { let t = 0; return Array.from({ length: 90 }, (_, i) => { const rr = f(t, i); t += rr / 1000; return [t, rr]; }); }, even = I.coherence(beats(t => 950 + 60 * Math.sin(2 * Math.PI * t / 10))), noise = I.coherence(beats((_, i) => 950 + 90 * Math.sin(i * i * 1.7))); assert.ok(even > 80, String(even)); assert.ok(noise < 60, String(noise)); assert.equal(I.coherence([]), null);
 });
