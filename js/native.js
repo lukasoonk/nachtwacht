@@ -17,6 +17,7 @@ export class NativeBand extends EventTarget {
       if (type === 'batch' && this.pulling) this.absorb().catch(console.warn);
     };
   }
+  get known() { return this.wanted; }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   apply({ wanted, ...s }) { this.wanted = wanted; this.state = s; this.emit('state', s); }
   async ask(op, more) { try { return await this.post({ op, ...more }); } catch (e) { const m = e?.message ?? String(e); throw Object.assign(new Error(m === 'pairing' ? 'De band weigert de koppeling.' : m), m === 'pairing' && { code: 'pairing' }); } }
@@ -26,7 +27,8 @@ export class NativeBand extends EventTarget {
   async connect({ auto = false } = {}) { if (this.state.connected) return; if (auto) throw new Error('Wacht op de band.'); this.apply(await this.ask('connect')); }
   disconnect() { return this.ask('disconnect'); }
   live(on) { return this.ask('live', { on }); }
-  buzz() { return this.ask('buzz'); }
+  async buzz(times = 1) { for (let i = 0; i < times; i++) { if (i) await new Promise(ok => setTimeout(ok, 700)); await this.ask('buzz'); } }
+  async alive() { return !!this.state.connected; } // De app bewaakt de verbinding zelf.
   plan(p) { return this.ask('plan', { plan: p }); } // Wekker en meldingen: de app voert ze uit, ook als dit scherm slaapt.
   notify() { return this.ask('notify'); }
   tap() { return this.ask('tap').catch(() => {}); }
@@ -43,7 +45,7 @@ export class NativeBand extends EventTarget {
     for (;;) {
       const names = (await this.ask('pending')).slice(0, 40); if (!names.length) return total;
       const samples = [], raw = [];
-      for (const buf of await Promise.all(names.map(n => this.read(n)))) for (const f of unpack(buf)) { const h = parseHistory(f); if (h) samples.push(h); else raw.push(f); }
+      for (const buf of await Promise.all(names.map(n => this.read(n)))) for (const f of unpack(buf)) { const h = parseHistory(f); if (h) samples.push(h); if (!h || h.guess) raw.push(f); }
       await this.store.saveBatch(names[0], samples, raw);
       await this.ask('drop', { names });
       total += samples.length; this.pulled += samples.length;

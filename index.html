@@ -1,23 +1,29 @@
 <!doctype html>
-<html lang="nl">
+<html lang="nl" data-mode="donker">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e1513">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b100f">
+<meta name="description" content="Lees je WHOOP 4.0 uit zonder abonnement: herstel, slaap, belasting en training, op je eigen toestel.">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nachtwacht">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Nachtwacht</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
+<script>try{if(localStorage.getItem('nachtwacht-stand')==='"licht"')document.documentElement.dataset.mode='licht'}catch(e){}</script>
 </head>
 <body>
 <header>
-  <p id="title" class="name">Nachtwacht</p>
-  <button id="status" class="status" type="button"></button>
+  <button id="back" class="icon" type="button" aria-label="Terug" hidden><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+  <p id="title">Nachtwacht</p>
+  <a id="status" class="status" href="#band"></a>
+  <a class="icon" href="#instellingen" aria-label="Instellingen"><svg viewBox="0 0 24 24"><path d="M4 7.5h9M18.5 7.5H20M4 16.5h1.5M11 16.5h9"/><circle cx="15.75" cy="7.5" r="2.5"/><circle cx="8.25" cy="16.5" r="2.5"/></svg></a>
 </header>
-<p id="demo" class="demo" hidden>Dit is voorbeelddata. <a href="./">Naar je eigen data</a></p>
-<main id="view" tabindex="-1"></main>
+<main id="view" tabindex="-1"><div class="boot" role="status"><i></i><p>Even geduld</p></div></main>
 <p id="toast" role="status"></p>
 <nav aria-label="Hoofdmenu">
   <a href="#vandaag"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>Vandaag</a>
@@ -26,6 +32,20 @@
   <a href="#inspanning"><svg viewBox="0 0 24 24"><path d="M5 19v-5M9.7 19V9.5M14.3 19v-7M19 19V5"/></svg>Inspanning</a>
   <a href="#trends"><svg viewBox="0 0 24 24"><path d="M3.5 17.5 9 11l4 3.5 7.5-9"/><path d="M16 5.2h4.6v4.6"/></svg>Trends</a>
 </nav>
-<script type="module" src="js/app.js"></script>
+<script>
+// Opstarten met een vangnet: lukt laden niet, dan halen we eerst alle bestanden vers op en proberen het nog één keer.
+(function () {
+  var box = document.querySelector('.boot'), said = function (t) { box = document.querySelector('.boot') || document.getElementById('view'); box.innerHTML = t; };
+  if (![].findLast || !window.indexedDB) return said('<p>Deze browser is te oud. Werk je iPhone bij naar iOS 15.4 of nieuwer, of gebruik een recente versie van Chrome.</p>');
+  import('./js/app.js').then(function () { sessionStorage.removeItem('nachtwacht-herstel'); }).catch(function (e) {
+    console.error(e); var again = sessionStorage.getItem('nachtwacht-herstel');
+    if (!again) {
+      sessionStorage.setItem('nachtwacht-herstel', '1');
+      return import('./js/update.js').then(function (u) { return u.repair(); }).catch(function () {}).then(function () { location.reload(); });
+    }
+    sessionStorage.removeItem('nachtwacht-herstel'); said('<p>Opstarten lukte niet.</p><small></small><button class="act" type="button" onclick="location.reload()">Opnieuw proberen</button>'); document.querySelector('.boot small, #view small').textContent = e && e.message || '';
+  });
+})();
+</script>
 </body>
 </html>

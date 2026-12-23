@@ -4,7 +4,7 @@ const uuid = n => `6108000${n}-8d6d-82b8-614a-1c8cb0f8dcc6`;
 export const UUID = { service: uuid(1), cmdTo: uuid(2), cmdFrom: uuid(3), events: uuid(4), data: uuid(5) };
 export const PKT = { CMD: 0x23, RESP: 0x24, LIVE: 0x28, HIST: 0x2f, EVENT: 0x30, META: 0x31, LOG: 0x32 };
 // Alleen commando's die de app echt nodig heeft. Reset-, wis- en firmwarecommando's staan er bewust niet in.
-export const CMD = { LIVE_HR: 0x03, SET_CLOCK: 0x0a, GET_CLOCK: 0x0b, ABORT: 0x14, SEND_HISTORY: 0x16, HISTORY_RESULT: 0x17, BATTERY: 0x1a, HELLO: 0x23, SET_ALARM: 0x42, DISABLE_ALARM: 0x45, BUZZ: 0x4f };
+export const CMD = { LIVE_HR: 0x03, SET_CLOCK: 0x0a, GET_CLOCK: 0x0b, ABORT: 0x14, SEND_HISTORY: 0x16, HISTORY_RESULT: 0x17, BATTERY: 0x1a, HELLO: 0x23, SET_ALARM: 0x42, DISABLE_ALARM: 0x45, BUZZ: 0x4f, STOP_BUZZ: 0x7a };
 export const META = { START: 1, END: 2, COMPLETE: 3 };
 
 export function crc8(b) {
@@ -65,18 +65,24 @@ export class Reassembler {
 }
 
 const okRr = v => v >= 200 && v <= 2500;
-function readRr(v, count, at, n) {
+function readRr(v, count, at, n, filler = false) {
   const rr = [];
-  if (count <= 4) for (let i = 0; i < count && at + 2 * i + 2 <= n; i++) { const x = v.getUint16(at + 2 * i, true); if (okRr(x)) rr.push(x); }
+  // Weet de band een interval niet, dan vult hij 333, 500 of 2400 in en zet hij een vlag. Dat wordt hier 0: hier zit een gat.
+  if (count <= 4) for (let i = 0; i < count && at + 2 * i + 2 <= n; i++) { const x = v.getUint16(at + 2 * i, true); if (filler && (x === 333 || x === 500 || x === 2400)) rr.push(0); else if (okRr(x)) rr.push(x); }
   return rr;
 }
 
 // Eén seconde uit het geheugen van de band. Null = onbekende indeling; de ruwe bytes worden dan bewaard.
+// Versie 24 en 12 zijn bekend. Van andere versies lezen we alleen hartslag en beweging, en alleen als die kloppen.
+const HR_AT = { 7: 27, 18: 14 };
 export function parseHistory(b) {
-  if (b[0] !== PKT.HIST || b.length < 72 || (b[1] !== 24 && b[1] !== 12)) return null;
-  const v = view(b), acc = [36, 40, 44].map(o => v.getFloat32(o, true));
+  if (b[0] !== PKT.HIST || b.length < 48 || b[1] === 25) return null;
+  const v = view(b), acc = [36, 40, 44].map(o => v.getFloat32(o, true)), ts = v.getUint32(7, true), known = (b[1] === 24 || b[1] === 12) && b.length >= 72;
   if (!acc.every(Number.isFinite)) return null;
-  return { ts: v.getUint32(7, true), hr: b[17], rr: readRr(v, b[18], 19, b.length), acc };
+  if (!known) { const hr = b[HR_AT[b[1]] ?? 17], g = acc.reduce((a, x) => a + x * x, 0); return hr >= 25 && hr <= 230 && g > 0.25 && g < 3.24 ? { ts, hr, rr: [], acc, guess: true } : null; }
+  const s = { ts, hr: b[27] & 4 ? 0 : b[17], rr: readRr(v, b[18], 19, b.length, (b[28] & 1) === 1), acc };
+  if (b.length >= 92) { const t = v.getUint16(72, true); s.tmp = t > 200 && t < 450 ? t : 0; s.st = b[80] >> 4 & 3; s.stp = v.getUint16(88, true); } // Huidtemperatuur in tienden, slaapsignaal van de band en stappenteller.
+  return s;
 }
 export function parseLive(b) {
   if (b[0] !== PKT.LIVE || b.length < 10) return null;
@@ -101,6 +107,7 @@ export function parseEvent(b) {
   const id = b[2] | (b[3] << 8), e = { id };
   if (id === 7 || id === 8) e.charging = id === 7;
   if (id === 9 || id === 10) e.worn = id === 9;
+  if (id === 14) e.tap = true; // Dubbeltik op de band.
   if (id === 56 || id === 57 || id === 59) e.alarm = { 56: 'set', 57: 'fired', 59: 'off' }[id];
   if (id === 3 && b.length >= 24) { const p = view(b).getUint32(13, true) / 10; if (p <= 100) { e.battery = p; e.charging = b[21] !== 0; } }
   return e;

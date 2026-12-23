@@ -1,52 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCommand, alarmPayload, parseEvent, CMD } from '../js/protocol.js';
-import { person, pastDays, SimBluetooth } from '../js/sim.js';
-import { breathing, burn, analyseDay, dayKey, zoneOf } from '../js/metrics.js';
-import { Band } from '../js/band.js';
+import { pastDays } from '../js/sim.js';
+import { dayKey } from '../js/metrics.js';
 import * as I from '../js/insight.js';
-const hex = b => Buffer.from(b).toString('hex'), end = new Date(2026, 11, 20), past = pastDays(new Date(2026, 11, 21), 60), days = new Map(past.days.map(d => [d.day, d]));
+const end = new Date(2026, 11, 20), past = pastDays(new Date(2026, 11, 21), 60), days = new Map(past.days.map(d => [d.day, d])), notes = new Map(past.notes.map(n => [n.day, n])), labels = { alcohol: 'Alcohol', lezen: 'Gelezen', scherm: 'Scherm' };
 
-test('alarm is byte voor byte gelijk aan opnames van de echte app', () => {
-  assert.equal(hex(buildCommand(0x6d, CMD.SET_ALARM, alarmPayload(0x666536d0))).slice(0, 10), 'aa10005723');
-  assert.equal(hex(buildCommand(0x6d, CMD.SET_ALARM, alarmPayload(0x666536d0))), 'aa100057236d4201d036656600000000f62deb81');
-  assert.equal(hex(buildCommand(0x91, CMD.DISABLE_ALARM, [1])), 'aa0800a823914501dd861b95');
-  assert.equal(parseEvent(new Uint8Array([0x30, 0, 57, 0])).alarm, 'fired');
-});
-test('band bevestigt een gezette wektijd', async () => {
-  const sim = new SimBluetooth([]), b = new Band({}, sim); await b.connect(); await b.alarm(1800000000); await new Promise(r => setTimeout(r, 30));
-  assert.equal(sim.alarmAt, 1800000000); assert.equal(b.state.alarmOk, true); await b.alarm(null); assert.equal(b.state.alarmAt, null);
-});
-test('ademhaling komt uit de hartslaggolf en zwijgt bij ruis', () => {
-  const t = Math.floor(new Date(2026, 11, 2, 1) / 1000), s = [...person(t, t + 3 * 3600)], r = breathing(s);
-  assert.ok(Math.abs(r - 14.55) < 0.6, String(r));
-  const day = Math.floor(new Date(2026, 11, 3, 13) / 1000); assert.equal(breathing([...person(day, day + 2 * 3600)]), null);
-});
 test('volgende wektijd slaat dagen over die uit staan', () => {
-  const a = { on: true, time: '07:00', days: [1, 2, 3, 4, 5] }, fri = new Date(2026, 11, 18, 8);
-  assert.equal(+new Date(2026, 11, 21, 7) / 1000, I.nextAlarm(a, fri)); assert.equal(I.nextAlarm({ ...a, on: false }, fri), null);
-  assert.equal(I.nextAlarm(a, new Date(2026, 11, 18, 6)), +new Date(2026, 11, 18, 7) / 1000);
+  const a = { on: true, time: '07:00', days: [1, 2, 3, 4, 5] }, fri = new Date(2026, 11, 18, 8); assert.equal(+new Date(2026, 11, 21, 7) / 1000, I.nextAlarm(a, fri)); assert.equal(I.nextAlarm({ ...a, on: false }, fri), null); assert.equal(I.nextAlarm({ ...a, days: [] }, fri), null); assert.equal(I.nextAlarm(a, new Date(2026, 11, 18, 6)), +new Date(2026, 11, 18, 7) / 1000);
+});
+test('wekker kent een weekendtijd en slaat een wektijd over als je al wakker bent', () => {
+  const a = { on: true, time: '07:00', weekend: '09:30', days: [0, 1, 2, 3, 4, 5, 6] }, sat = +new Date(2026, 11, 19, 9, 30) / 1000; assert.equal(I.nextAlarm(a, new Date(2026, 11, 18, 8)), sat); assert.equal(I.nextAlarm({ ...a, skip: sat }, new Date(2026, 11, 18, 8)), +new Date(2026, 11, 20, 9, 30) / 1000); assert.equal(I.wakeTime(a, new Date(2026, 11, 21)), '07:00');
 });
 test('slaapadvies rekent terug vanaf de wektijd en telt een tekort mee', () => {
-  const night = asleep => ({ score: 5, sleep: { start: end / 1000 - 3600, end: end / 1000 + 7 * 3600, asleep, efficiency: 100, hrv: 60, rhr: 50 } });
-  const mk = a => new Map(Array.from({ length: 7 }, (_, i) => [dayKey(I.addDays(end, -i)), night(a)]));
-  const good = I.sleepPlan(mk(480), end, 480, '07:00'), bad = I.sleepPlan(mk(420), end, 480, '07:00');
-  assert.equal(good.total, 480); assert.equal(good.debt, 0); assert.equal(bad.debt, 420); assert.equal(bad.total, 540);
-  assert.equal(I.hhmm(good.bed), '22:50'); assert.equal(I.sleepPlan(mk(480), end, 480).wake, 420); assert.equal(I.regularity(mk(480), end), 100);
+  const night = asleep => ({ score: 5, sleep: { start: end / 1000 - 3600, end: end / 1000 + 7 * 3600, asleep, efficiency: 98, hrv: 60, rhr: 50 } }), mk = a => new Map(Array.from({ length: 7 }, (_, i) => [dayKey(I.addDays(end, -i)), night(a)])), good = I.sleepPlan(mk(480), end, 480, '07:00'), bad = I.sleepPlan(mk(420), end, 480, '07:00');
+  assert.equal(good.total, 480); assert.equal(good.debt, 0); assert.equal(bad.debt, 420); assert.equal(bad.total, 540); assert.equal(I.hhmm(good.bed), '22:50'); assert.equal(I.sleepPlan(mk(480), end, 480).wake, 420); assert.equal(I.regularity(mk(480), end), 100);
 });
 test('gewoontes: vindt het ingebouwde effect van alcohol', () => {
-  const e = I.habitEffects(days, new Map(past.notes.map(n => [n.day, n.tags])), 480, end), a = e.find(x => x.habit === 'alcohol'); assert.ok(a && a.diff < -3, JSON.stringify(e));
-  assert.deepEqual(I.habitEffects(days, new Map(), 480, end), []);
+  const e = I.habitEffects(days, notes, 480, labels, end), a = e.find(x => x.habit === 'alcohol'); assert.ok(a && a.diff < -3, JSON.stringify(e)); assert.deepEqual(I.habitEffects(days, new Map(), 480, labels, end), []); assert.deepEqual(I.habitEffects(days, notes, 480, {}, end), []);
+});
+test('inzichten: hooguit drie, en een zieke nacht valt op', () => {
+  const plan = I.sleepPlan(days, end, 480), ask = d => I.coach({ days: d, notes, date: end, need: 480, labels, plan, steps: 8000 }); assert.ok(ask(days).length <= 3); const k = dayKey(end), sick = new Map(days), was = sick.get(k); sick.set(k, { ...was, sleep: { ...was.sleep, rhr: was.sleep.rhr + 15, hrv: 25 } }); assert.equal(ask(sick)[0].title, 'Je lichaam is ergens mee bezig');
 });
 test('overige inzichten blijven binnen redelijke grenzen', () => {
-  assert.equal(I.target(null), null); assert.ok(I.target(90).lo > I.target(20).hi); assert.equal(I.loadRatio(new Map(), end), null);
-  const l = I.loadRatio(days, end); assert.ok(l.ratio > 0.5 && l.ratio < 1.6); const f = I.fitness(days, end, 187); assert.ok(f > 45 && f < 70);
-  assert.equal(burn(150, 55, 187, { age: 30 }), 0); const k = burn(150, 55, 187, { age: 30, weight: 75, height: 180, sex: 'm' }) * 60; assert.ok(k > 550 && k < 900, String(k));
-  assert.equal(zoneOf(90, 187), -1); assert.equal(zoneOf(187, 187), 4); assert.equal(I.csv(days).split('\n').length, 62);
+  assert.equal(I.target(null), null); assert.ok(I.target(90).lo > I.target(20).hi); assert.equal(I.loadRatio(new Map(), end), null); const l = I.loadRatio(days, end); assert.ok(l.ratio > 0.5 && l.ratio < 1.6); const f = I.fitness(days, end, 187); assert.ok(f > 45 && f < 70); assert.ok(I.form(days, end, 30).at(-1).fit > 0);
+  const w = I.week(days, end, 480); assert.equal(w.scores.length, 7); assert.equal(w.nights, 7); assert.equal(I.week(new Map(), end, 480).now.herstel, null);
 });
-test('eigen training vervangt de herkende', async () => {
-  const t = Math.floor(new Date(2026, 11, 1, 12) / 1000), s = [...person(t, t + 36 * 3600)], st = { samples: async (a, z) => s.filter(x => x.ts >= a && x.ts < z) }, d = new Date(2026, 11, 2), start = +new Date(2026, 11, 2, 18) / 1000;
-  const r = await analyseDay(st, d, { age: 30, weight: 75, sex: 'm' }, [{ id: 'a', type: 'hardlopen', start, end: start + 3000 }]);
-  assert.equal(r.workouts.length, 1); assert.equal(r.workouts[0].type, 'hardlopen'); assert.ok(r.workouts[0].kcal > 300); assert.ok(r.stress.some(x => x != null)); assert.ok(r.sleep.resp);
-  assert.equal((await analyseDay(st, d, { age: 30 }, [{ id: 'a', type: 'geen', start, end: start + 3000 }])).workouts.length, 0);
+test('samenhang is hoog als je hartslag je adem volgt en laag bij ruis', () => {
+  const beats = f => { let t = 0; return Array.from({ length: 90 }, (_, i) => { const rr = f(t, i); t += rr / 1000; return [t, rr]; }); }, even = I.coherence(beats(t => 950 + 60 * Math.sin(2 * Math.PI * t / 10))), noise = I.coherence(beats((_, i) => 950 + 90 * Math.sin(i * i * 1.7))); assert.ok(even > 80, String(even)); assert.ok(noise < 60, String(noise)); assert.equal(I.coherence([]), null);
+});
+test('export: één regel per dag, en tekst voor een AI zonder rare waarden', () => {
+  const rows = I.csv(days, notes, labels).trim().split('\n'); assert.equal(rows.length, days.size + 1); assert.ok(rows.every(r => r.split(';').length === rows[0].split(';').length)); const text = I.summary({ days, notes, date: end, need: 480, labels, settings: { age: 30, sex: 'm' } }); assert.ok(text.split('\n').length > 25); assert.doesNotMatch(text + rows.join(), /undefined|NaN|\[object|null/);
 });

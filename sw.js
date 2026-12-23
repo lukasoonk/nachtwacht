@@ -1,8 +1,13 @@
-// Eerst het netwerk, anders de bewaarde versie: de app werkt ook zonder internet.
-const NAME = 'nachtwacht-5', FILES = ['./', 'style.css', 'icon.svg', 'manifest.webmanifest', ...['app', 'band', 'charts', 'insight', 'live', 'views', 'metrics', 'native', 'protocol', 'sim', 'store'].map(f => `js/${f}.js`)];
-self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES))));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== NAME).map(x => caches.delete(x))))));
+// Levert de bewaarde versie: direct open, ook zonder internet. js/update.js haalt nieuwe versies op en zet ze in één keer klaar.
+const META = 'nachtwacht-meta';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (/^nachtwacht-\d+$/.test(k)) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(NAME).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  const r = e.request, page = r.mode === 'navigate', home = self.registration.scope, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin || !page && ['no-cache', 'no-store', 'reload'].includes(r.cache)) return;
+  if (page && u.origin + u.pathname !== home && u.pathname !== new URL('index.html', home).pathname) return;
+  e.respondWith((async () => {
+    const name = await (await caches.match(home + 'huidig', { cacheName: META }))?.text(), hit = name && await caches.match(page ? home : r, { cacheName: name, ignoreSearch: true });
+    return hit || fetch(r);
+  })());
 });
