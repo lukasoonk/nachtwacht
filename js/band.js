@@ -40,17 +40,18 @@ export class Band extends EventTarget {
     try {
       if (auto && !this.heard) await this.listen(d); ours();
       const svc = await within(d.gatt.connect().then(g => g.getPrimaryService(UUID.service)), auto && !this.heard ? 15000 : 25000, 'De band is niet bereikbaar. Houd hem dichtbij.'); ours();
-      this.tx = await svc.getCharacteristic(UUID.cmdTo); this.queue = Promise.resolve();
+      const find = u => within(svc.getCharacteristic(u), 15000, 'De band antwoordt niet. Houd hem dichtbij.');
+      this.tx = await find(UUID.cmdTo); this.queue = Promise.resolve();
       for (const u of [UUID.cmdFrom, UUID.events, UUID.data]) {
         try {
-          const ch = await svc.getCharacteristic(u), re = new Reassembler();
+          const ch = await find(u), re = new Reassembler();
           ch.addEventListener('characteristicvaluechanged', e => {
             if (turn !== this.turn) return; // Hoort bij een eerdere verbinding.
             const v = e.target.value, before = re.lost, frames = re.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
             if (re.lost !== before && this.sync) this.sync.damaged = true;
             for (const f of frames) this.receive(f);
           });
-          await within(ch.startNotifications(), 15000, 'De band geeft geen metingen door.');
+          await within(ch.startNotifications(), auto ? 15000 : 45000, 'De band geeft geen metingen door.'); // De telefoon kan hier al vragen of je wilt koppelen, en dat antwoord mag even duren.
         } catch (e) { if (u !== UUID.events) throw e; this.log('geen gebeurtenissen: ' + e.message); }
         ours();
       }

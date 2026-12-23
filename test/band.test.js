@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCommand, Reassembler, parseHistory, parseMeta, alarmPayload, parseEvent, CMD } from '../js/protocol.js';
+import { buildCommand, Reassembler, parseHistory, parseMeta, alarmPayload, parseEvent, CMD, UUID } from '../js/protocol.js';
 import { Band } from '../js/band.js';
 import { SimBluetooth } from '../js/sim.js';
 import { Mem, at, life } from './hulp.js';
@@ -50,6 +50,16 @@ test('wegvallende verbinding stopt het ophalen netjes en daarna gaat het verder'
 test('koppeling: probeert opnieuw en meldt duidelijk als de band blijft weigeren', async () => {
   const ok = new Band(new Mem(), new SimBluetooth(some, { refuse: 2 })); await ok.connect(); assert.equal(ok.state.connected, true);
   const no = new Band(new Mem(), new SimBluetooth(some, { refuse: 9 })); await assert.rejects(no.connect(), e => e.code === 'pairing'); assert.equal(no.device, null); assert.equal(no.known, false);
+});
+const vooruit = async (t, s) => { for (let i = 0; i < s; i++) { t.mock.timers.tick(1000); for (let k = 0; k < 8; k++) await new Promise(ok => setImmediate(ok)); } }; // Laat de klok sneller lopen.
+test('wacht rustig als je de vraag van je telefoon om te koppelen pas na een halve minuut beantwoordt', { timeout: 10000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const sim = new SimBluetooth(some); sim.c[UUID.cmdFrom].startNotifications = () => new Promise(ok => setTimeout(ok, 30000));
+  const band = new Band(new Mem(), sim), bezig = band.connect(); await vooruit(t, 29); assert.equal(band.state.connected, false); await vooruit(t, 9); await bezig; assert.equal(band.state.connected, true);
+});
+test('een verbinding die blijft hangen stopt vanzelf, en daarna kun je opnieuw proberen', { timeout: 10000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const sim = new SimBluetooth(some), goed = sim.device.gatt.connect; sim.device.gatt.connect = async () => { sim.device.gatt.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: () => new Promise(() => {}) }) }; };
+  const band = new Band(new Mem(), sim), bezig = band.connect().catch(e => e.message); await vooruit(t, 17); assert.match(await bezig, /antwoordt niet/); assert.equal(sim.device.gatt.connected, false);
+  sim.device.gatt.connect = goed; const weer = band.connect(); await vooruit(t, 6); await weer; assert.equal(band.state.connected, true);
 });
 test('herverbindt met een bekende band zonder keuzevenster', async () => {
   const sim = new SimBluetooth(some); let asked = 0; const bt = { getDevices: async () => [Object.assign(sim.device, { name: 'WHOOP test' })], requestDevice: async () => { asked++; return sim.device; } };
